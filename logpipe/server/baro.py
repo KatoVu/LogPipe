@@ -139,7 +139,8 @@ class MetricStore:
 
     def _new(self, sid: str, service: str, host: str, name: str, unit: str) -> Series | None:
         if len(self.series) >= self.cap:
-            self.dropped.add(sid)
+            if len(self.dropped) < 10 * self.cap:  # ids with a request id in them never end
+                self.dropped.add(sid)
             return None
         s = self.series[sid] = Series(sid, service, host, name, unit, self.step, self.slots)
         if self.control is not None:
@@ -164,7 +165,8 @@ class MetricStore:
                 if value is None or not math.isfinite(value):
                     continue
                 s.add(p["ts"], normalize(p["name"], p["unit"], value, rate)[0])
-                self._dirty.add(int(p["ts"] // self.step * self.step))
+                if self.sink is not None:
+                    self._dirty.add(int(p["ts"] // self.step * self.step))
                 kept += 1
             self.received += kept
         return kept
