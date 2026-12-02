@@ -99,6 +99,7 @@ def bundle_text(report: Report, ctx: Ctx) -> tuple[str, str]:
         f"{template_ref(c.template_id) or 'unparsed'} {c.service}: {c.template[:120]} | {c.count} lines, score {c.score:.3f} ({c.why})"
         for c in report.candidates[: ctx.rca.max_candidates]
     )
+    cands = "\n".join([cands, *(n for n in report.notes if n.startswith("metrics:"))]).strip()
     budget = ctx.ask.budget_tokens * ctx.ask.chars_per_token
     first = sorted(
         report.evidence,

@@ -90,6 +90,17 @@ class AskService:
         from .index import shutdown_set
 
         index = self.index_for(cat)
+
+        def metrics(at: datetime) -> dict | None:
+            from ..server import baro
+
+            if getattr(s, "metric_store", None) is None:
+                return None
+            p = baro.Params.of(s.settings)
+            t = at.timestamp()
+            # the change begins before the anchor's symptom: look an hour back, ten minutes on
+            return baro.analyze(s.metric_store, t - p.window_minutes * 60, t + 600, p)
+
         return Ctx(
             store=s.reads,
             templates=cat.templates,
@@ -108,6 +119,7 @@ class AskService:
             window=s.window,
             graph=s.graph.store if s.config.graph.enabled else None,
             calls=s.graph.calls if s.config.graph.enabled else None,
+            metrics=metrics,
             **flags,
         )
 

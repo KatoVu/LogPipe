@@ -290,6 +290,7 @@ def test_watch_opens_follows_and_resolves_a_warning():
 
 def test_metrics_api(env):  # noqa: F811
     _, client, headers = env
+    assert client.get("/api/metrics?minutes=1440").json()["services"] == []  # nothing sent yet
     now = time.time()
     body = {}
     for i in range(30):
@@ -343,3 +344,42 @@ def test_ranges_older_than_the_ring_come_from_the_sink():
     assert np.isfinite(x[:, 0]).sum() > 300  # an hour, though the ring holds 12 minutes
     series, _, x = store.matrix(now - 3600, now)
     assert np.isfinite(x[:, 0]).sum() <= 72
+
+
+def test_ask_lifts_the_service_whose_metrics_changed_most(env):  # noqa: F811
+    from datetime import UTC, datetime, timedelta
+
+    from logpipe.ask.models import Anchor, Candidate
+    from logpipe.ask.rca import lift_metrics
+
+    server, _, _ = env
+    feed(server.metric_store, 50, fault_at=40)
+    at = datetime.fromtimestamp(NOW + 42 * 60, UTC)
+
+    def cand(service, score):
+        return Candidate(
+            template_id=1,
+            service=service,
+            count=1,
+            first=at,
+            last=at,
+            example="",
+            template="",
+            new=False,
+            baseline_median=0,
+            anomaly=1,
+            rarity=1,
+            proximity=1,
+            score=score,
+            why="",
+        )
+
+    # BARO ranks cart, frontend, email: x1.5, x1.25, x1.17
+    cands = [cand("frontend", 0.5), cand("cart", 0.45), cand("db", 0.55)]
+    notes = lift_metrics(cands, Anchor(kind="user", at=at, why="asked"), server.ask.ctx())
+    assert [c.service for c in cands] == ["cart", "frontend", "db"]
+    assert "BARO" in cands[0].why and notes[0].startswith("metrics: cart")
+    # a day earlier no metrics were sent: nothing changes
+    quiet, before = [cand("frontend", 0.5)], at - timedelta(days=1)
+    assert lift_metrics(quiet, Anchor(kind="user", at=before, why="asked"), server.ask.ctx()) == []
+    assert quiet[0].score == 0.5

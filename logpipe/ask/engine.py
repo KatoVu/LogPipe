@@ -58,6 +58,8 @@ class Ctx:
     use_hints: bool = True
     graph: Any = None  # the component graph (logpipe.graph.store.MemoryGraph), None without one
     calls: Any = None  # calls measured from traces (logpipe.graph.traces.CallLog)
+    # BARO's finding from the services' metrics around a moment (logpipe.server.baro.analyze)
+    metrics: Callable[[datetime], dict | None] = lambda at: None
     use_graph: bool = True
     # follow-up kinds the LLM may ask for; None: all of them
     moves: frozenset[str] | None = None

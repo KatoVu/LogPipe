@@ -534,7 +534,7 @@ class MetricWatch:
 def _thin(times: np.ndarray, x: np.ndarray, points: int) -> tuple[np.ndarray, np.ndarray]:
     """At most ``points`` rows: means of consecutive groups (NaN-aware)."""
     n = len(times)
-    if n <= points:
+    if n <= points or not x.shape[1]:
         return times, x
     group = math.ceil(n / points)
     pad = (-n) % group
