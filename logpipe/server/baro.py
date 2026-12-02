@@ -134,7 +134,7 @@ class MetricStore:
         self.dropped: set[str] = set()  # series refused because the store was full
         self.received = 0
         self._lock = threading.Lock()
-        self._flushed = int(time.time() // step * step)
+        self._dirty: set[int] = set()  # buckets with points the sink hasn't had yet
         self._warm()
 
     def _new(self, sid: str, service: str, host: str, name: str, unit: str) -> Series | None:
@@ -164,6 +164,7 @@ class MetricStore:
                 if value is None or not math.isfinite(value):
                     continue
                 s.add(p["ts"], normalize(p["name"], p["unit"], value, rate)[0])
+                self._dirty.add(int(p["ts"] // self.step * self.step))
                 kept += 1
             self.received += kept
         return kept
@@ -223,24 +224,25 @@ class MetricStore:
             self.add_rows(b, by_ts[b], meta)
 
     def flush(self, now: float | None = None) -> int:
-        """Buckets closed since the last flush (two steps old: late points have arrived) to the
-        sink; returns how many buckets were written."""
+        """Buckets that got points and are closed (two steps old, so late points are in) to the
+        sink; returns how many were written. shortcut: a point later than that writes its
+        bucket again, and the sink averages both rows; fine for a straggler, not for agents that
+        routinely ship minutes late."""
         if self.sink is None:
             return 0
         now = time.time() if now is None else now
         upto = int(now // self.step * self.step) - 2 * self.step
-        if upto <= self._flushed:
-            return 0
-        buckets = np.arange(self._flushed + self.step, upto + 1, self.step, dtype=np.int64)
         with self._lock:
-            rows = {s.id: s.values(buckets) for s in self.series.values()}
+            due = sorted(b for b in self._dirty if b <= upto)
+            self._dirty.difference_update(due)
+            buckets = np.array(due, dtype=np.int64)
+            rows = {s.id: s.values(buckets) for s in self.series.values()} if due else {}
         written = 0
-        for i, b in enumerate(buckets):
+        for i, b in enumerate(due):
             values = {sid: float(v[i]) for sid, v in rows.items() if not math.isnan(v[i])}
             if values:
                 self.sink.write(float(b), values)
                 written += 1
-        self._flushed = upto
         return written
 
     def matrix(self, start: float, end: float, ids: list[str] | None = None):
@@ -259,6 +261,30 @@ class MetricStore:
                 if chosen
                 else np.zeros((len(buckets), 0))
             )
+        return chosen, buckets.astype(float), x
+
+    def window(self, start: float, end: float, ids: list[str] | None = None, rows: int = 2000):
+        """Like :meth:`matrix`, but a range older than the ring reaches back is read from the
+        sink, at a coarser step so it stays under ``rows`` rows."""
+        now = time.time()
+        if self.sink is None or start >= now - self.slots * self.step:
+            return self.matrix(start, end, ids)
+        step = max(self.step, math.ceil((end - start) / rows / self.step) * self.step)
+        got = self.sink.query(math.ceil((now - start) / 60), step)
+        with self._lock:
+            chosen = (
+                [self.series[i] for i in ids if i in self.series]
+                if ids
+                else list(self.series.values())
+            )
+        b0 = int(start // step * step)
+        buckets = np.arange(b0, int(end) + 1, step, dtype=np.int64)
+        x = np.full((len(buckets), len(chosen)), np.nan)
+        for j, s in enumerate(chosen):
+            for b, v in got.get(s.id, ()):
+                i = int((int(b) - b0) // step)
+                if 0 <= i < len(buckets):
+                    x[i, j] = v
         return chosen, buckets.astype(float), x
 
     def services(self) -> list[str]:
@@ -332,7 +358,7 @@ def analyze(
     ranked series. None when there's too little data or, without ``at``, no change at or above
     the sensitivity (starting no earlier than ``after``)."""
     step = store.step
-    series, times, raw = store.matrix(start, end)
+    series, times, raw = store.window(start, end)
     if not series:
         return None
     first = np.flatnonzero(~np.isnan(raw).all(axis=1))
@@ -531,7 +557,7 @@ def overview(store: MetricStore, minutes: int, p: Params, points: int = 90) -> d
     """Every series of the last ``minutes``, by service, thinned for sparklines, each with how
     unusual its latest ``min_minutes`` are next to the rest of the window (``z``)."""
     now = time.time()
-    series, times, raw = store.matrix(now - minutes * 60, now)
+    series, times, raw = store.window(now - minutes * 60, now)
     recent = max(int(p.min_minutes * 60 // store.step), 2)
     z = np.zeros(len(series))
     if len(series) and len(raw) > 2 * recent:
@@ -585,7 +611,7 @@ def overview(store: MetricStore, minutes: int, p: Params, points: int = 90) -> d
 def detail(store: MetricStore, ids: list[str], minutes: int, points: int = 600) -> dict:
     """Chosen series over ``minutes`` at up to ``points`` points each."""
     now = time.time()
-    series, times, raw = store.matrix(now - minutes * 60, now, ids)
+    series, times, raw = store.window(now - minutes * 60, now, ids)
     t, xs = _thin(times, raw, points)
     return {
         "step": store.step,

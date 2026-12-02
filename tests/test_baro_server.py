@@ -310,3 +310,36 @@ def test_metrics_api(env):  # noqa: F811
     assert client.post("/api/metrics/analyze", json={"minutes": 10}).json() == {"found": False}
     assert client.put("/api/settings", json={"baro_sensitivity": 8}).json()["baro_sensitivity"] == 8
     assert client.put("/api/settings", json={"baro_enabled": "yes"}).status_code == 400
+
+
+def test_ranges_older_than_the_ring_come_from_the_sink():
+    from logpipe.server.metrics import MemorySeries
+
+    sink = MemorySeries()
+    store = MetricStore(sink, step=10, keep_hours=0.2)  # 72 slots: 12 minutes
+    now = time.time()
+    written = 0
+    for i in range(360):  # as the housekeeping loop flushes every few seconds
+        ts = now - 3600 + i * 10
+        store.add(
+            [
+                {
+                    "ts": ts,
+                    "service": "a",
+                    "host": "",
+                    "name": "cpu",
+                    "unit": "%",
+                    "kind": "gauge",
+                    "value": float(i % 7),
+                    "count": None,
+                }
+            ]
+        )
+        written += store.flush(ts)
+    written += store.flush(now + 30)
+    assert written == 360
+    series, _, x = store.window(now - 3600, now)
+    assert [s.id for s in series] == ["a|cpu|"]
+    assert np.isfinite(x[:, 0]).sum() > 300  # an hour, though the ring holds 12 minutes
+    series, _, x = store.matrix(now - 3600, now)
+    assert np.isfinite(x[:, 0]).sum() <= 72
