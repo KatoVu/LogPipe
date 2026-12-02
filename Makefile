@@ -37,7 +37,7 @@ MKDOCS   := NO_MKDOCS_2_WARNING=1 uvx --from mkdocs-material==9.8.1 mkdocs
         data data-loghub data-hdfs data-bgl \
         retrain-data retrain-eval \
         eval eval-parsing eval-alias eval-iot eval-hdfs eval-bgl eval-report eval-gate eval-baseline \
-        eval-rcaeval \
+        eval-rcaeval eval-baro \
         web-setup web-login web-check web-ask \
         test test-fast test-slow test-integration lint format typecheck check docs docs-build \
         docker-up docker-down clean
@@ -130,6 +130,14 @@ eval-rcaeval: ## RCA on RCAEval cases, scored by RCAEval (DATASET VIA=direct|mcp
 		$(if $(VARIANTS),--variants $(VARIANTS)) $(if $(FRESH),--fresh)
 	for p in $(RCA_OUT)/preds.$(DATASET).*.jsonl; do echo "$$p"; \
 		$(RCAEVAL) evaluate --tasks $(RCA_OUT)/tasks/$(DATASET) --predictions "$$p" --report-chance; done
+
+eval-baro: ## BARO root cause from metrics alone on RCAEval cases, no log replay (DATASET LIMIT VARIANTS)
+	test -d $(RCA_OUT)/tasks/$(DATASET) || (cd $(RCA_OUT) && $(RCAEVAL) export --dataset $(DATASET) --out tasks)
+	$(LOGPIPE) eval baro $(RCA_OUT)/tasks/$(DATASET) --out $(RCA_OUT) \
+		$(if $(LIMIT),--limit $(LIMIT)) $(if $(VARIANTS),--variants $(VARIANTS))
+	for v in $(or $(VARIANTS),baro baro-median baro-detect baro-online baro-online-first); do \
+		test -f $(RCA_OUT)/preds.$(DATASET).$$v.jsonl || continue; echo "== $$v"; \
+		$(RCAEVAL) evaluate --tasks $(RCA_OUT)/tasks/$(DATASET) --predictions $(RCA_OUT)/preds.$(DATASET).$$v.jsonl; done
 
 eval-report: ## summarise EVAL_OUT into a report
 	$(call EVAL,report)

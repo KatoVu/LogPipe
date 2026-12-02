@@ -18,6 +18,7 @@ immutable registry version.
 | Enrichment worker | `enrich/worker.py` | learning templates online, back-filling rows | `run_cycle() -> CycleReport` |
 | LLM adapter | `enrich/llm.py` | masks, key names, alias confirmation, structured answers | `LLMAdapter` protocol |
 | Detector | `anomaly/detector.py`, `scorer.py` | windows → LogBERT scores → alerts | `Scorer` protocol |
+| Service metrics | `server/baro.py`, `anomaly/baro.py` | OTLP metrics → rings per series → [BARO](metrics.md): change point, ranked causes | `MetricStore`, `analyze()`, `MetricWatch` |
 | Server | `server/` | intake, control plane, lifecycle jobs, UI API, metrics, MCP | FastAPI app |
 | Ask / RCA | `ask/` | question → approved reads → cited report | `AskService` |
 | Store adapters | `server/stores/` | UI reads and the query compiler per backend | `StoreReads`, `Compiler` |

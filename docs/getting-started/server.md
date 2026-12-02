@@ -1,7 +1,8 @@
 # Set up the server
 
-The server takes in logs from agents (and from anything that sends OTLP/HTTP to `POST /v1/logs`),
-runs the operator UI and API on port 8080 and trains a LogBERT model per stream. It stores data in
+The server takes in logs from agents (and from anything that sends OTLP/HTTP to `POST /v1/logs`)
+and service metrics (`POST /v1/metrics`), runs the operator UI and API on port 8080 and trains a
+LogBERT model per stream. It stores data in
 ClickHouse by default, or in MongoDB. You can run the image we ship or build it from source.
 
 Either way, start with the repository and a `.env`:

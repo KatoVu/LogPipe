@@ -128,6 +128,16 @@ this is a fit, not a held-out score. That's why the RCAEval results below matter
 | Claude Code over MCP, with `ask` | 0.87 | 0.87 | 0.88 |
 | Claude Code over MCP, raw tools | 0.90 | 0.90 | 0.90 |
 
+## Root cause from metrics: BARO on RCAEval
+
+[Full page →](rcaeval.md#metrics-baro). AC@1, service level, metrics only:
+
+| | RE1-OB | RE1-SS | RE1-TT | RE2-OB | RE2-SS |
+|---|---|---|---|---|---|
+| BARO (reference code) | 0.74 | 0.85 | 0.56 | 0.14 | 0.07 |
+| logpipe: median scorer | **0.86** | **0.91** | **0.67** | **0.83** | **0.86** |
+| logpipe server, detecting online | 0.82 | 0.90 | 0.60 | **0.86** | 0.82 |
+
 ## Component graph
 
 `logpipe eval graph`, run 2026-11-25 ([how it works](../architecture/graph.md)). The shop with
