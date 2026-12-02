@@ -22,6 +22,7 @@ import textwrap
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
@@ -502,6 +503,7 @@ def _tour(
         token = api("/api/keys", {"name": "showcase"})["token"]
         print("  created a key named 'showcase'")
     _ship_traces(url, token, gen)
+    _ship_metrics(url, token, gen)
     logs = str((ROOT / "logs").resolve())
     q = shlex.quote
     run = [  # one line per flag, so it prints like the install command in the docs
@@ -734,6 +736,7 @@ def _tour(
         _dd_incident(t, dd)
     t.pause()
 
+    _metrics_act(t, api, gen)
     _ask_act(t, api)
     if dd:
         _dd_export(t, dd)
@@ -950,6 +953,72 @@ def _ship_traces(url: str, token: str, gen: ShopGenerator) -> None:
                     pass  # the server is restarting or gone: the next batch tries again
 
     threading.Thread(target=loop, daemon=True, name="showcase-traces").start()
+
+
+def _ship_metrics(url: str, token: str, gen: ShopGenerator) -> None:
+    """Send the shop's metrics to /v1/metrics every 10 s, as an OTel SDK's periodic reader would."""
+
+    def loop() -> None:
+        gen.metrics()  # opens the first interval
+        while True:
+            time.sleep(10)
+            req = urllib.request.Request(
+                url + "/v1/metrics",
+                data=json.dumps(gen.metrics()).encode(),
+                headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"},
+            )
+            try:
+                urllib.request.urlopen(req, timeout=10).close()
+            except OSError:
+                pass  # the server is restarting or gone: the next export tries again
+
+    threading.Thread(target=loop, daemon=True, name="showcase-metrics").start()
+
+
+def _metrics_act(t: Tour, api: Api, gen: ShopGenerator) -> None:
+    """A fault only the metrics show: BARO finds when it began and which service it started in."""
+    t.act(
+        "6b",
+        "A slow database: no error anywhere, only the metrics show it",
+        [
+            "Every service has been sending its metrics to /v1/metrics: CPU, memory, request time,",
+            f"errors and requests (see {B}Metrics{R}). Now Postgres becomes CPU-bound for a few minutes:",
+            "its queries slow down and the API and nginx wait on them, but nothing logs an error.",
+            "BARO watches the latency and error series: Bayesian change point detection finds when",
+            "they changed, then every series is ranked by how far it left its own normal range.",
+            f"Watch {B}Metrics{R}: within about two minutes a change opens, naming postgres's CPU first.",
+        ],
+    )
+    t.pause("press Enter to slow the database down")
+    gen.slow_db(300)
+    seen: dict = {}
+
+    def opened() -> bool:
+        for w in api("/api/warnings")["warnings"]:
+            if w["kind"] == "metrics" and w["status"] == "open":
+                seen.update(w)
+                return True
+        return False
+
+    t.wait(
+        "BARO reports the change",
+        opened,
+        timeout=420,
+        give_up="no change reported yet: the metrics need about five minutes of normal history first.",
+        live=lambda: f"slow database: {max(0, round(gen.slow_db_until - time.monotonic()))}s left",
+    )
+    if seen:
+        t.say(seen["title"], G, 4)
+        for i, c in enumerate(seen.get("causes", [])[:3], 1):
+            unit = f" {c['unit']}" if c.get("unit") else ""
+            t.say(
+                f"{i}. {c['service']} {c['name']}: {c['before']:.4g} → {c['peak']:.4g}{unit} "
+                f"(score {c['score']:.3g})",
+                D,
+                6,
+            )
+        t.show(f"/metrics?change={urllib.parse.quote(seen['id'])}")
+    t.pause()
 
 
 def _topology_act(t: Tour, api: Api) -> None:

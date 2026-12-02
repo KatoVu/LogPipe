@@ -14,6 +14,8 @@ gaps carried forward, memory in MB.
 Variants:
 
 * ``baro``: BARO's RobustScorer with the injection time given (what RCAEval reports).
+* ``baro-median``: the RobustScorer scoring a metric by its typical robust z after the
+  injection instead of its peak (logpipe's default): a fault lasts, a spike doesn't.
 * ``baro-spread``: the same, but a metric flat before the fault is scaled by its own spread
   instead of by 1, so its unit doesn't decide its score (logpipe's default online).
 * ``baro-detect``: no injection time. Multivariate BOCPD over the latency and error series finds
@@ -34,13 +36,14 @@ import csv
 import json
 import math
 import time
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
 
 from ..anomaly import baro
 
-VARIANTS = ("baro", "baro-spread", "baro-detect", "baro-online", "mmbaro")
+VARIANTS = ("baro", "baro-median", "baro-spread", "baro-detect", "baro-online", "mmbaro")
 LENGTH = 20  # minutes, RCAEval's default --length
 ROWS = LENGTH * 60 // 2  # rows on each side: main.py's "minutes -> seconds // 2"
 MM_STEP = 15  # the multi-source method reads one metrics row in 15
@@ -141,16 +144,15 @@ def rank_case(case: Path, variant: str, sensitivity: float = SENSITIVITY) -> tup
     if variant == "mmbaro":
         return mm_rank(case, names, times, values, inject), info
     if variant == "baro-online":
-        end, found, t, x = online(names, times, values, inject, sensitivity)
+        alert, found, final = online(names, times, values, sensitivity)
         if found is None:
             info["missed"] = True
             return [], info
-        info["alert_offset_s"] = float(t[end - 1] - inject)
-        info["change_offset_s"] = float(t[found.split] - inject)
-        info["first_ranks"] = [
-            r.name for r in baro.rank(names, x[: found.split], x[found.split : end])
-        ]
-        return [r.name for r in baro.rank(names, x[: found.split], x[found.split :])], info
+        info["alert_offset_s"] = (alert or 0.0) - inject
+        info["change_offset_s"] = datetime.fromisoformat(found["change_at"]).timestamp() - inject
+        info["trigger"] = found["trigger"]
+        info["first_ranks"] = _ranks(found)
+        return _ranks(final), info
     if variant == "baro-detect":
         rows = np.concatenate([before, after])
         split = detect_split(names, values[rows])
@@ -159,7 +161,8 @@ def rank_case(case: Path, variant: str, sensitivity: float = SENSITIVITY) -> tup
     else:
         normal, anomal = values[before], values[after]
     floor = "spread" if variant == "baro-spread" else "one"
-    return [r.name for r in baro.rank(names, normal, anomal, floor)], info
+    stat = "median" if variant == "baro-median" else "max"
+    return [r.name for r in baro.rank(names, normal, anomal, floor, stat)], info
 
 
 def resample(times: np.ndarray, values: np.ndarray, step: int) -> tuple[np.ndarray, np.ndarray]:
@@ -174,18 +177,44 @@ def resample(times: np.ndarray, values: np.ndarray, step: int) -> tuple[np.ndarr
     return keys.astype(float), sums / counts
 
 
-def online(names: list[str], times, values, inject: float, sensitivity: float = SENSITIVITY):
-    """(alert row, finding, rows) of the first change the watcher reports, or (None, None, rows)."""
+def online(names: list[str], times, values, sensitivity: float = SENSITIVITY):
+    """The server's own code on a case: every series into a :class:`MetricStore` (one mean per
+    ``ONLINE_STEP``), then :func:`~logpipe.server.baro.analyze` at each check as the watcher runs
+    it. Returns (the alert's time, what it found, the ranking once all data is in), or Nones."""
+    from ..server.baro import MetricStore, Params, analyze
+
     t, x = resample(times, values, ONLINE_STEP)
-    watch = np.array([baro.indicator(n) in baro.SLI for n in names])
-    reported = 0
-    for end in range(4 * CHECK_ROWS, len(x) + 1, CHECK_ROWS):
-        found = baro.find_change(
-            x[:end], watch, min_before=12, min_after=6, after=reported, sensitivity=sensitivity
-        )
+    store = MetricStore(step=ONLINE_STEP, keep_hours=2)
+    split = [n.split("_", 1) if "_" in n else [n, n] for n in names]
+    store.add(
+        [
+            {
+                "ts": float(ts),
+                "service": svc,
+                "host": "",
+                "name": metric,
+                "unit": "",
+                "kind": "gauge",
+                "value": float(v),
+                "count": None,
+            }
+            for i, ts in enumerate(t)
+            for (svc, metric), v in zip(split, x[i], strict=True)
+            if not math.isnan(v)
+        ]
+    )
+    params = Params(window_minutes=60, sensitivity=sensitivity, min_minutes=0.5)
+    for end in range(4 * CHECK_ROWS, len(t) + 1, CHECK_ROWS):
+        found = analyze(store, float(t[0]), float(t[end - 1]), params)
         if found is not None:
-            return end, found, t, x
-    return None, None, t, x
+            at = datetime.fromisoformat(found["change_at"]).timestamp()
+            final = analyze(store, float(t[0]), float(t[-1]), params, at=at)
+            return float(t[end - 1]), found, final
+    return None, None, None
+
+
+def _ranks(found: dict | None) -> list[str]:
+    return [f"{c['service']}_{c['name']}" for c in (found or {}).get("causes", [])]
 
 
 def _series(path: Path, inject: float, rows: int, drop_last: int = 0):
@@ -245,7 +274,7 @@ def run(
         if "detected_offset_s" in info:
             offsets.append(info["detected_offset_s"])
             pred["detected_offset_s"] = info["detected_offset_s"]
-        for key in ("alert_offset_s", "change_offset_s", "missed"):
+        for key in ("alert_offset_s", "change_offset_s", "missed", "trigger"):
             if key in info:
                 pred[key] = info[key]
         if "first_ranks" in info:

@@ -35,6 +35,7 @@ from ..settings import get_settings
 LOGGER = logging.getLogger("logpipe.baro")
 CAUSES = 15  # ranked series kept on a warning
 SIGNALS = 6
+BASELINE_SECONDS = 300  # a change needs this much normal before it to be judged against
 
 
 def iso(ts: float) -> str:
@@ -293,7 +294,7 @@ def _usable(x: np.ndarray, rows_min: int) -> np.ndarray:
 def explain(series: list[Series], x: np.ndarray, times: np.ndarray, split: int) -> list[dict]:
     """BARO's ranking of every series across the split: the rows before are normal."""
     names = [s.id for s in series]
-    ranked = baro.rank(names, x[:split], x[split:])
+    ranked = baro.rank(names, x[:split], x[split:], stat="median")
     by_id = {s.id: (i, s) for i, s in enumerate(series)}
     out = []
     for r in ranked[:CAUSES]:
@@ -334,6 +335,10 @@ def analyze(
     series, times, raw = store.matrix(start, end)
     if not series:
         return None
+    first = np.flatnonzero(~np.isnan(raw).all(axis=1))
+    if len(first) == 0:
+        return None
+    times, raw = times[first[0] :], raw[first[0] :]  # the window starts where data does
     min_after = max(int(p.min_minutes * 60 // step), 2)
     keep = _usable(raw, min_after * 2)
     series = [s for s, k in zip(series, keep, strict=True) if k]
@@ -356,7 +361,7 @@ def analyze(
             x,
             watch,
             hazard=p.hazard,
-            min_before=max(min_after, 6),
+            min_before=max(2 * min_after, int(BASELINE_SECONDS // step)),
             min_after=min_after,
             after=after_row,
             sensitivity=p.sensitivity,
