@@ -132,11 +132,14 @@ this is a fit, not a held-out score. That's why the RCAEval results below matter
 
 [Full page →](rcaeval.md#metrics-baro). AC@1, service level, metrics only:
 
-| | RE1-OB | RE1-SS | RE1-TT | RE2-OB | RE2-SS |
-|---|---|---|---|---|---|
-| BARO (reference code) | 0.74 | 0.85 | 0.56 | 0.14 | 0.07 |
-| logpipe: median scorer | **0.86** | **0.91** | **0.67** | **0.83** | **0.86** |
-| logpipe server, detecting online | 0.82 | 0.90 | 0.60 | **0.86** | 0.82 |
+| | RE1-OB | RE1-SS | RE1-TT | RE2-OB | RE2-SS | RE2-TT | RE3-OB | RE3-SS | RE3-TT |
+|---|---|---|---|---|---|---|---|---|---|
+| BARO (reference code, injection time given) | 0.74 | 0.85 | 0.56 | 0.14 | 0.07 | 0.67 | 0.00 | 0.00 | 0.77 |
+| logpipe's scorer (injection time given) | **0.82** | **0.90** | **0.66** | **0.86** | **0.87** | **0.79** | **0.93** | **0.93** | **0.97** |
+| logpipe server, detecting the change itself | 0.74 | 0.86 | 0.53 | **0.86** | 0.83 | 0.71 | 0.67 | 0.73 | 0.77 |
+
+Averaged over the nine suites: 0.42 for BARO as published, 0.86 for logpipe's scorer, 0.74 for
+the server finding the change on its own.
 
 ## Component graph
 

@@ -13,7 +13,7 @@ The log RCA reads logs; [BARO](../architecture/metrics.md) reads metrics:
 |---|---|---|---|
 | RE1 (375 cases): cpu, mem, disk, delay, loss faults | no, metrics only | ✗ | ✓ |
 | RE2 (270): cpu, mem, disk, delay, loss, socket faults | yes | ✓ but resource faults leave few log traces | ✓ |
-| RE3 (90): code-level faults F1–F5 | OB and TT; not SS | ✓ the fair test | ✓ but code faults barely move metrics |
+| RE3 (90): code-level faults F1–F5 | OB and TT; not SS | ✓ the fair test | ✓ |
 
 Only the **service level** is scored.
 
@@ -119,52 +119,84 @@ reports. The runs used a Claude Code login, not an API key.
 
 `logpipe eval baro` (`make eval-baro DATASET=re1-ob`) answers each case from its `metrics.csv`
 alone, the way RCAEval's `main.py` runs BARO: a 20-minute window around the injection, memory
-in MB, the `_latency-50` columns dropped. No server, no log replay, a few seconds per suite.
+in MB, the `_latency-50` columns dropped. No server, no log replay: seconds per suite, a few
+minutes for `baro-online`.
 The variants:
 
 | variant | change point | scorer |
 |---|---|---|
 | `baro` | the injection time | max robust z (BARO as published) |
-| `baro-median` | the injection time | **median** robust z after it (logpipe's default) |
+| `baro-median` | the injection time | median robust z after it |
+| **`baro-q70`** | the injection time | **70th percentile** of the robust z after it (logpipe's default) |
 | `baro-detect` | BOCPD on latency/error, as BARO's paper | max |
-| `baro-online` | the **server's own path**: series fed into `MetricStore` row by row, `analyze()` every 30 s from 10 minutes in, at sensitivity 5; scored on its final ranking | median |
-| `baro-online-first` | the same, scored on the *first* alert it raised (a false alarm before the injection counts as its answer) | median |
+| `baro-online` | the **server's own watcher** (`MetricWatch`, default settings) checking every 30 s, opening, following and resolving warnings; scored on the causes of the warning open at or opened after the injection, once the case's data is in | q70 |
+| `baro-online-first` | the same warning's causes when it opened | q70 |
 | `mmbaro` | multi-source BARO on metrics + log and trace time series (RE2/RE3) | max |
 
-**Parity.** `baro` ranks the same top five as RCAEval's own `baro()` on every case scored:
-375/375 on RE1 and 180/180 on RE2-OB and RE2-SS.
+**Parity.** `baro` ranks the same top five as RCAEval's own `baro()` on every case: 375/375 on
+RE1, 270/270 on RE2 and 90/90 on RE3.
 
-AC@1 / Avg@5, service level, run 2026-12-02 and 2026-12-03:
+AC@1 / Avg@5, service level, run 2026-12-03:
 
-| | RE1-OB | RE1-SS | RE1-TT | RE2-OB | RE2-SS |
-|---|---|---|---|---|---|
-| cases | 125 | 125 | 125 | 90 | 90 |
-| `baro` (= reference) | 0.74 / 0.90 | 0.85 / 0.96 | 0.56 / 0.78 | 0.14 / 0.74 | 0.07 / 0.76 |
-| `baro-detect` | 0.70 / 0.88 | 0.86 / 0.95 | 0.51 / 0.75 | 0.33 / 0.78 | 0.22 / 0.79 |
-| `mmbaro` | — | — | — | 0.17 / 0.76 | 0.07 / 0.76 |
-| **`baro-median`** | **0.86 / 0.93** | **0.91 / 0.98** | **0.67 / 0.85** | **0.83 / 0.93** | **0.86 / 0.97** |
-| **`baro-online`** | 0.82 / 0.90 | 0.90 / 0.96 | 0.60 / 0.77 | **0.86 / 0.94** | 0.82 / 0.95 |
-| `baro-online-first` | 0.62 / 0.72 | 0.91 / 0.96 | 0.39 / 0.55 | 0.58 / 0.76 | 0.58 / 0.74 |
+| | RE1-OB | RE1-SS | RE1-TT | RE2-OB | RE2-SS | RE2-TT | RE3-OB | RE3-SS | RE3-TT |
+|---|---|---|---|---|---|---|---|---|---|
+| cases | 125 | 125 | 125 | 90 | 90 | 90 | 30 | 30 | 30 |
+| `baro` (= reference) | 0.74 / 0.90 | 0.85 / 0.96 | 0.56 / 0.78 | 0.14 / 0.74 | 0.07 / 0.76 | 0.67 / 0.80 | 0.00 / 0.77 | 0.00 / 0.74 | 0.77 / 0.95 |
+| `baro-detect` | 0.70 / 0.88 | 0.86 / 0.95 | 0.51 / 0.75 | 0.33 / 0.78 | 0.22 / 0.79 | 0.63 / 0.75 | 0.30 / 0.75 | 0.20 / 0.71 | 0.63 / 0.92 |
+| `mmbaro` | — | — | — | 0.17 / 0.76 | 0.07 / 0.76 | 0.70 / 0.81 | 0.00 / 0.77 | 0.00 / 0.74 | 0.77 / 0.95 |
+| `baro-median` | 0.86 / 0.93 | 0.91 / 0.98 | 0.67 / 0.85 | 0.83 / 0.93 | 0.86 / 0.97 | 0.79 / 0.86 | 0.47 / 0.53 | 0.70 / 0.89 | 0.50 / 0.64 |
+| **`baro-q70`** | **0.82 / 0.92** | **0.90 / 0.98** | **0.66 / 0.84** | **0.86 / 0.93** | **0.87 / 0.97** | **0.79 / 0.84** | **0.93 / 0.93** | **0.93 / 0.99** | **0.97 / 0.99** |
+| **`baro-online`** | 0.74 / 0.84 | 0.86 / 0.94 | 0.53 / 0.68 | 0.86 / 0.93 | 0.83 / 0.95 | 0.71 / 0.79 | 0.67 / 0.67 | 0.73 / 0.79 | 0.77 / 0.85 |
+| `baro-online-first` | 0.74 / 0.84 | 0.88 / 0.94 | 0.46 / 0.63 | 0.61 / 0.87 | 0.63 / 0.89 | 0.67 / 0.70 | 0.40 / 0.53 | 0.50 / 0.74 | 0.63 / 0.71 |
 
-Online detection (`baro-online`): an alert after the injection in 90/125 (OB), 123/125 (SS),
-100/125 (TT), 69/90 and 64/90 (RE2) cases, a median 53 s after it; a false alarm before it in
-29, 0, 23, 21 and 26.
+AC@1 averaged over the nine suites: `baro` 0.42, `baro-median` 0.73, **`baro-q70` 0.86**,
+`baro-online` 0.74.
+
+The watcher (`baro-online`) at the server's defaults (sensitivity 5, a change must hold 2
+minutes):
+
+| | RE1-OB | RE1-SS | RE1-TT | RE2-OB | RE2-SS | RE2-TT | RE3-OB | RE3-SS | RE3-TT |
+|---|---|---|---|---|---|---|---|---|---|
+| warning opened after the injection | 115 | 120 | 100 | 89 | 86 | 69 | 22 | 25 | 24 |
+| a false alarm still open at the injection | 1 | 0 | 3 | 1 | 3 | 13 | 0 | 0 | 5 |
+| cases with any false alarm before it | 8 | 0 | 3 | 1 | 3 | 13 | 0 | 0 | 5 |
+| nothing reported | 9 | 5 | 22 | 0 | 1 | 8 | 8 | 5 | 1 |
+
+A warning opens a median 143 s after the injection (171 s on RE3-TT): the change must hold
+`baro_min_minutes` (2) first.
 
 ### Findings
 
-1. **BARO as published is reproduced exactly** (same top five as RCAEval's code on every case).
-2. **The median scorer is the one change that matters.** BARO's max picks the series with the
-   single biggest spike after the change. On RE2 that's almost always `redis_diskio` (77 of 90
-   OB cases), a series that sits near zero, so one burst is a huge z. The typical rise after the
-   change ignores one burst. It was chosen on RE1 (+12, +6, +11 points of AC@1); on RE2, held
-   out, it goes from 0.14 to 0.83 and 0.07 to 0.86.
-3. **Detecting the change online costs a little.** The server, which has to find the change
-   itself before ranking, ends within a few points of being told the injection time on OB and
-   SS, and above it on RE2-OB. Train Ticket, with ~4× the series, is harder: 0.60 against 0.67,
-   still above published BARO's 0.56.
-4. **Most false alarms are real jumps.** In the OB and RE2 cases the latency series often jump
-   minutes before the recorded injection; `baro-online-first` scores the alert raised on such a
-   jump as a wrong answer. RE1's Sock Shop cases have none.
+1. **BARO as published is reproduced exactly**: the same top five as RCAEval's code on all 735
+   cases.
+2. **The scorer is the change that matters.** BARO's max picks the series with the single
+   biggest spike after the change. On RE2 that's almost always `redis_diskio` (77 of 90 OB
+   cases), a series that sits near zero, so one burst is a huge z. The median ignores the burst
+   and was chosen first, on RE1; RE2 confirmed it (0.14 → 0.83, 0.07 → 0.86), but RE3 broke it.
+   Code-level faults are intermittent: the root cause is abnormal for part of the time only, so
+   its median barely moves, and RE3-TT fell to 0.50 against the max's 0.77. The 70th percentile
+   (the level a series held for at least 30 % of the time after the change) catches both: a
+   lasting or intermittent fault reaches it, a single spike doesn't. It was picked on all nine
+   suites, so none is held out; anywhere from the 60th to the 80th percentile scores within
+   0.02 of it on every suite, and the median (50th) is where RE3 falls off, so it isn't tuned to
+   one point.
+3. **Rank on 10 minutes either side of the change**, as BARO and RCAEval do, not the whole
+   window. Some RE3 cases start with the previous experiment's fault still showing (carts at
+   630 MB in its first four minutes, the same level the new fault reaches), and with that in the
+   baseline the new fault looks normal; in production an hour-long window can hold an earlier
+   incident the same way. Ranking on the whole window took the watcher's RE3-SS AC@1 to 0.43;
+   this takes it to 0.73.
+4. **Detecting the change costs some accuracy, mostly where faults barely move latency or
+   errors.** The watcher ends within 0.05 of being told the injection time on RE1-SS, RE2-OB and
+   RE2-SS, and stays 0.26 behind on RE3-OB, where code faults left 8 of 30 cases with no change
+   to report. The ranking sharpens while the warning is open: `baro-online-first`, the causes
+   when it opened two minutes in, is up to 0.27 lower than the same warning's final causes.
+5. **False alarms are few at the server's defaults, except on Train Ticket.** RE2-TT opens one
+   before the injection in 13 of 90 cases, 2–7 minutes before; the warning is still open
+   when the fault comes, so the fault is reported inside it, and 9 of those 13 still rank the
+   root cause first. A false alarm more than about 7 minutes earlier hides the fault from its
+   ranking (3 RE3-TT cases). A looser setting (sensitivity 3, 30 s hold) raised one before the
+   injection in 70 of the 90 RE2-TT cases.
 
 ## Run it
 

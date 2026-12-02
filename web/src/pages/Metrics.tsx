@@ -130,7 +130,7 @@ function CauseList({ causes }: { causes: MetricCause[] }) {
           <span className="cause-bar" style={{ width: `${Math.max(2, (Math.max(0, c.score) / max) * 100)}%` }} />
           <span className="cause-what"><Ind m={c} /> {seriesLabel(c)}</span>
           <span className="cause-val num small">{val(c.before, c.unit)} → <strong>{val(c.peak, c.unit)}</strong></span>
-          <span className="cause-score num small" title="How far its typical value after the change sits from its own normal, in interquartile ranges">{val(c.score)}</span>
+          <span className="cause-score num small" title="How far it rose past its own normal for at least 30% of the 10 minutes after the change, in interquartile ranges">{val(c.score)}</span>
         </li>
       ))}
     </ol>

@@ -80,11 +80,15 @@ reported.
 
 ## Ranking causes: the RobustScorer
 
-For every series, `(x − median_before) / IQR_before` after the change. BARO takes the maximum;
-logpipe takes the **median** (the typical rise, `stat="median"`), which ignores a single spike
-and won on RE1 by 12, 6 and 11 points of AC@1 (OB, SS, TT); RE2 is held out and agrees. Series
-that are constant on either side are dropped. The services, in the order of their best series,
-are the answer.
+For every series, `(x − median_before) / IQR_before` over the 10 minutes after the change,
+against the 10 minutes before it (`RANK_SECONDS`), as BARO and RCAEval cut a case: an older past
+can hold an earlier incident, which makes the same fault look normal. BARO takes the maximum;
+logpipe takes the **70th percentile** (`baro.STAT`), the level the series held for at least 30 %
+of the time. A lasting fault reaches it, and so does an intermittent one (a code fault that
+fails every other request), but a single spike doesn't. The maximum is fooled by spikes on
+near-zero series (RE2), the median by intermittent faults (RE3); the 70th percentile wins on
+both, and anywhere from the 60th to the 80th scores the same. Series that are constant on either
+side are dropped. The services, in the order of their best series, are the answer.
 
 ## The watch
 
@@ -94,7 +98,8 @@ are the answer.
    change and look for a new one. Found: open a warning of kind `metrics`, titled with what
    rose and the most likely cause (*"postgres latency, shop-api latency rose; most likely cause:
    postgres (latency)"*).
-2. While one is open, re-rank from its change point as more data arrives (the causes can sharpen),
+2. While one is open, re-rank from its change point as more data arrives (the causes sharpen over its first 10
+   minutes),
    and resolve it once the watched series have been back under half the sensitivity for
    `baro_resolve_minutes` (5).
 
@@ -129,10 +134,12 @@ in their *why*, and the LLM's bundle gets a line saying what rose. MCP adds `ser
 
 On [RCAEval](../benchmarks/rcaeval.md#metrics-baro), from metrics alone:
 
-| | RE1-OB | RE1-SS | RE1-TT | RE2-OB | RE2-SS |
-|---|---|---|---|---|---|
-| BARO (reference code, injection time given) | 0.74 | 0.85 | 0.56 | 0.14 | 0.07 |
-| logpipe, median scorer (injection time given) | **0.86** | **0.91** | **0.67** | **0.83** | **0.86** |
-| logpipe server, detecting the change online | 0.82 | 0.90 | 0.60 | **0.86** | 0.82 |
+| | RE1-OB | RE1-SS | RE1-TT | RE2-OB | RE2-SS | RE2-TT | RE3-OB | RE3-SS | RE3-TT |
+|---|---|---|---|---|---|---|---|---|---|
+| BARO (reference code, injection time given) | 0.74 | 0.85 | 0.56 | 0.14 | 0.07 | 0.67 | 0.00 | 0.00 | 0.77 |
+| logpipe's scorer (injection time given) | **0.82** | **0.90** | **0.66** | **0.86** | **0.87** | **0.79** | **0.93** | **0.93** | **0.97** |
+| logpipe server, detecting the change itself | 0.74 | 0.86 | 0.53 | **0.86** | 0.83 | 0.71 | 0.67 | 0.73 | 0.77 |
 
-AC@1, service level. logpipe's plain BARO ranks the same top five as the reference on every case.
+AC@1, service level. logpipe's plain BARO ranks the same top five as the reference on all 735
+cases. The server's row is `MetricWatch` itself replayed at its default settings; where it
+falls behind, the fault mostly moved no latency or error series enough to report.

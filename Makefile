@@ -135,7 +135,7 @@ eval-baro: ## BARO root cause from metrics alone on RCAEval cases, no log replay
 	test -d $(RCA_OUT)/tasks/$(DATASET) || (cd $(RCA_OUT) && $(RCAEVAL) export --dataset $(DATASET) --out tasks)
 	$(LOGPIPE) eval baro $(RCA_OUT)/tasks/$(DATASET) --out $(RCA_OUT) \
 		$(if $(LIMIT),--limit $(LIMIT)) $(if $(VARIANTS),--variants $(VARIANTS))
-	for v in $(or $(VARIANTS),baro baro-median baro-detect baro-online baro-online-first); do \
+	for v in $(or $(VARIANTS),baro baro-median baro-q70 baro-detect baro-online baro-online-first); do \
 		test -f $(RCA_OUT)/preds.$(DATASET).$$v.jsonl || continue; echo "== $$v"; \
 		$(RCAEVAL) evaluate --tasks $(RCA_OUT)/tasks/$(DATASET) --predictions $(RCA_OUT)/preds.$(DATASET).$$v.jsonl; done
 
