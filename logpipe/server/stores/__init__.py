@@ -55,6 +55,23 @@ def series_for(store):
     return MongoSeries(store.db) if kind == "mongodb" else ClickHouseSeries(store.client)
 
 
+def service_series_for(store):
+    """Where the services' own metrics (``POST /v1/metrics``) are kept, or None: the memory store
+    keeps them only in the server's window (:class:`~..baro.MetricStore`)."""
+    from ..metrics import ClickHouseSeries, MongoSeries
+
+    kind = _kind(store)
+    if kind == "remote":
+        from ..dataplane import Remote
+
+        return Remote(store.tunnel, "service_series")
+    if kind == "memory":
+        return None
+    if kind == "mongodb":
+        return MongoSeries(store.db, "service_metrics", digits=9)
+    return ClickHouseSeries(store.client, "service_metrics", digits=9)
+
+
 def docs_for(store):
     """The control plane's sink, or None to keep control docs in memory only."""
     kind = _kind(store)
@@ -74,4 +91,13 @@ def docs_for(store):
     return ClickHouseDocs(store.client)
 
 
-__all__ = ["FACETS", "Compiler", "StoreReads", "docs_for", "level", "reads_for", "series_for"]
+__all__ = [
+    "FACETS",
+    "Compiler",
+    "StoreReads",
+    "docs_for",
+    "level",
+    "reads_for",
+    "series_for",
+    "service_series_for",
+]

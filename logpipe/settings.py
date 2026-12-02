@@ -76,6 +76,23 @@ class GraphSettings(BaseSettings):
     batch: int = 40  # new templates of one stream per labelling call
 
 
+class MetricsSettings(BaseSettings):
+    """Service metrics sent to ``POST /v1/metrics`` (``logpipe.server.baro``)."""
+
+    model_config = _env("LOGPIPE_METRICS_")
+    step_seconds: int = 10  # one mean per series per step
+    keep_hours: float = 6  # in memory; older history is in the store
+    max_series: int = 2000  # (service, metric, host) series kept; more are refused
+    check_seconds: float = 30  # how often BARO looks for a change
+
+    @field_validator("step_seconds", "keep_hours", "max_series", "check_seconds")
+    @classmethod
+    def _positive(cls, v):
+        if v <= 0:
+            raise ValueError("must be positive")
+        return v
+
+
 class KafkaSettings(BaseSettings):
     model_config = _env("KAFKA_")
     bootstrap: str = "127.0.0.1:9092"
@@ -259,6 +276,7 @@ class Settings(BaseModel):
     ask: AskSettings = Field(default_factory=AskSettings)
     rca: RcaSettings = Field(default_factory=RcaSettings)
     graph: GraphSettings = Field(default_factory=GraphSettings)
+    metrics: MetricsSettings = Field(default_factory=MetricsSettings)
     datadog: DatadogSettings = Field(default_factory=DatadogSettings)
 
 
@@ -278,6 +296,13 @@ class RuntimeSettings(BaseModel):
     draft_lines: int = Field(500, ge=50, le=200_000)
     draft_after_minutes: float = Field(60, ge=1, le=100_000)
     ask_require_approval: bool = True  # every Ask query waits for a person (logpipe.ask.service)
+    # BARO on service metrics (logpipe.server.baro)
+    baro_enabled: bool = True
+    baro_window_minutes: float = Field(60, ge=10, le=24 * 60)  # history BOCPD and the scorer read
+    baro_sensitivity: float = Field(5, ge=1, le=1000)  # robust z a watched series must move by
+    baro_min_minutes: float = Field(2, ge=0.5, le=60)  # how long a change must last to alert
+    baro_resolve_minutes: float = Field(5, ge=1, le=24 * 60)  # back to normal this long: resolved
+    baro_hazard: float = Field(50, ge=2, le=100_000)  # BOCPD: expected steps between changes
     calibrated: bool = False
     calibrated_at: str | None = None
     setup_done: bool = False
@@ -289,6 +314,12 @@ class RuntimeSettings(BaseModel):
         "draft_lines",
         "draft_after_minutes",
         "ask_require_approval",
+        "baro_enabled",
+        "baro_window_minutes",
+        "baro_sensitivity",
+        "baro_min_minutes",
+        "baro_resolve_minutes",
+        "baro_hazard",
     )
 
     def changed(self, body: dict) -> RuntimeSettings:
@@ -296,10 +327,9 @@ class RuntimeSettings(BaseModel):
         from pydantic import ValidationError
 
         fields = {k: body[k] for k in self.EDITABLE if k in body}
-        if "ask_require_approval" in fields and not isinstance(
-            fields["ask_require_approval"], bool
-        ):
-            raise ValueError("ask_require_approval is true or false")
+        for flag in ("ask_require_approval", "baro_enabled"):
+            if flag in fields and not isinstance(fields[flag], bool):
+                raise ValueError(f"{flag} is true or false")
         try:
             return self.model_validate(self.model_dump() | fields)
         except ValidationError as error:

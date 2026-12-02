@@ -59,6 +59,7 @@ METHODS: dict[str, frozenset[str]] = {
         {"build", "schema", "rows", "template_counts", "buckets", "template_sample"}
     ),
     "series": frozenset({"write", "query"}),
+    "service_series": frozenset({"write", "query"}),
     "docs": frozenset({"load", "write"}),
 }
 # Writes wait for the dataplane to come back instead of failing; every one of them is safe to
@@ -68,6 +69,7 @@ WAITS = {
     ("store", "insert_alerts"),
     ("store", "flush"),
     ("series", "write"),
+    ("service_series", "write"),
     ("docs", "write"),
     ("docs", "load"),
 }
@@ -364,6 +366,16 @@ def _answer(ws, lock: threading.Lock, targets: dict, frame: str) -> None:
         ws.send(json.dumps(out))
 
 
+class _NoSeries:
+    """A memory store behind a dataplane: service metrics stay in the server's window only."""
+
+    def write(self, ts, values) -> None:
+        pass
+
+    def query(self, minutes, step) -> dict:
+        return {}
+
+
 class _NoDocs:
     """The memory store keeps control docs nowhere: the server's own copy is all there is."""
 
@@ -380,7 +392,7 @@ def serve(url: str, key: str, store, *, workers: int = 8, stop: threading.Event 
     from websockets.exceptions import ConnectionClosed, InvalidHandshake
     from websockets.sync.client import connect
 
-    from .stores import docs_for, reads_for, series_for
+    from .stores import docs_for, reads_for, series_for, service_series_for
 
     reads = reads_for(store)
     targets = {
@@ -388,6 +400,7 @@ def serve(url: str, key: str, store, *, workers: int = 8, stop: threading.Event 
         "reads": reads,
         "compiler": reads.compiler,
         "series": series_for(store),
+        "service_series": service_series_for(store) or _NoSeries(),
         "docs": docs_for(store) or _NoDocs(),
     }
     hello = {"store": type(store).__name__, "engine": reads.engine, "table": reads.compiler.table}

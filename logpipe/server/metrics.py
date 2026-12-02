@@ -103,12 +103,12 @@ class MemorySeries:
 
 
 class ClickHouseSeries:
-    """``server_metrics``: one row per metric per sample, dropped after 30 days (TTL)."""
+    """``server_metrics`` (or ``table``): one row per metric per sample, dropped after 30 days."""
 
-    def __init__(self, client):
-        self.client = client
+    def __init__(self, client, table: str = "server_metrics", digits: int = 3):
+        self.client, self.table, self.digits = client, table, digits
         self.client.command(
-            "CREATE TABLE IF NOT EXISTS server_metrics (ts DateTime64(3, 'UTC'), "
+            f"CREATE TABLE IF NOT EXISTS {table} (ts DateTime64(3, 'UTC'), "
             "name LowCardinality(String), value Float64) ENGINE = MergeTree ORDER BY (name, ts) "
             "TTL toDateTime(ts) + INTERVAL 30 DAY"
         )
@@ -118,7 +118,7 @@ class ClickHouseSeries:
 
         when = datetime.fromtimestamp(ts, UTC)
         self.client.insert(
-            "server_metrics",
+            self.table,
             [[when, k, float(v)] for k, v in values.items()],
             column_names=["ts", "name", "value"],
         )
@@ -126,7 +126,8 @@ class ClickHouseSeries:
     def query(self, minutes: int, step: int) -> dict[str, list[list[float]]]:
         rows = self.client.query(
             "SELECT name, toUnixTimestamp(toStartOfInterval(ts, toIntervalSecond({step:UInt32}))) AS b, "
-            "round(avg(value), 3) FROM server_metrics WHERE ts >= now() - toIntervalMinute({m:UInt32}) "
+            f"round(avg(value), {self.digits}) FROM {self.table} "
+            "WHERE ts >= now() - toIntervalMinute({m:UInt32}) "
             "GROUP BY name, b ORDER BY name, b",
             parameters={"step": step, "m": minutes},
         ).result_rows
@@ -137,18 +138,20 @@ class ClickHouseSeries:
 
 
 class MongoSeries:
-    """``server_metrics``: a time-series collection (metric name = metaField), dropped after 30 days."""
+    """``server_metrics`` (or ``collection``): a time-series collection (metric name =
+    metaField), dropped after 30 days."""
 
     TTL_SECONDS = 30 * 86_400
 
-    def __init__(self, db):
-        if "server_metrics" not in db.list_collection_names():
+    def __init__(self, db, collection: str = "server_metrics", digits: int = 3):
+        self.digits = digits
+        if collection not in db.list_collection_names():
             db.create_collection(
-                "server_metrics",
+                collection,
                 expireAfterSeconds=self.TTL_SECONDS,
                 timeseries={"timeField": "ts", "metaField": "name", "granularity": "seconds"},
             )
-        self.col = db["server_metrics"]
+        self.col = db[collection]
 
     def write(self, ts: float, values: dict[str, float]) -> None:
         from datetime import UTC, datetime
@@ -179,7 +182,9 @@ class MongoSeries:
         )
         out: dict[str, list[list[float]]] = {}
         for r in rows:
-            out.setdefault(r["_id"]["name"], []).append([r["_id"]["b"] / 1000, round(r["v"], 3)])
+            out.setdefault(r["_id"]["name"], []).append(
+                [r["_id"]["b"] / 1000, round(r["v"], self.digits)]
+            )
         return out
 
 

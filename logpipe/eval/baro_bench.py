@@ -18,6 +18,11 @@ Variants:
   instead of by 1, so its unit doesn't decide its score (logpipe's default online).
 * ``baro-detect``: no injection time. Multivariate BOCPD over the latency and error series finds
   when the anomaly began (BARO's first change point), and the RobustScorer splits there.
+* ``baro-online``: the server's watcher replayed. Rows averaged every ``ONLINE_STEP`` seconds
+  arrive one at a time; every 30 s :func:`~logpipe.anomaly.baro.find_change` looks at everything
+  so far, as the server does each check. The first change it reports is the alert (before the
+  injection: a false alarm); the ranking is the incident's once the case's data is all in. A
+  case with no alert after the injection has no ranking: the server would have said nothing.
 * ``mmbaro``: multi-source BARO (RE2/RE3): metrics every 15 s, log-template counts (``logts``)
   and trace error and latency series, all ranked together.
 """
@@ -35,11 +40,14 @@ import numpy as np
 
 from ..anomaly import baro
 
-VARIANTS = ("baro", "baro-spread", "baro-detect", "mmbaro")
+VARIANTS = ("baro", "baro-spread", "baro-detect", "baro-online", "mmbaro")
 LENGTH = 20  # minutes, RCAEval's default --length
 ROWS = LENGTH * 60 // 2  # rows on each side: main.py's "minutes -> seconds // 2"
 MM_STEP = 15  # the multi-source method reads one metrics row in 15
 MM_ROWS = LENGTH * 4 // 2  # rows of logts / tracets on each side (15 s each)
+ONLINE_STEP = 5  # seconds per row, as the server's buckets (its default is 10 s)
+CHECK_ROWS = 6  # a check every 30 s
+SENSITIVITY = 3.0
 
 
 def read_csv(path: Path) -> tuple[list[str], np.ndarray]:
@@ -124,7 +132,7 @@ def detect_split(names: list[str], values: np.ndarray) -> int:
     return changes[0].detected if changes else len(values) // 2
 
 
-def rank_case(case: Path, variant: str) -> tuple[list[str], dict]:
+def rank_case(case: Path, variant: str, sensitivity: float = SENSITIVITY) -> tuple[list[str], dict]:
     task = json.loads((case / "task.json").read_text())
     inject = float(task["inject_time"])
     names, times, values = metrics(case)
@@ -132,6 +140,17 @@ def rank_case(case: Path, variant: str) -> tuple[list[str], dict]:
     info: dict = {}
     if variant == "mmbaro":
         return mm_rank(case, names, times, values, inject), info
+    if variant == "baro-online":
+        end, found, t, x = online(names, times, values, inject, sensitivity)
+        if found is None:
+            info["missed"] = True
+            return [], info
+        info["alert_offset_s"] = float(t[end - 1] - inject)
+        info["change_offset_s"] = float(t[found.split] - inject)
+        info["first_ranks"] = [
+            r.name for r in baro.rank(names, x[: found.split], x[found.split : end])
+        ]
+        return [r.name for r in baro.rank(names, x[: found.split], x[found.split :])], info
     if variant == "baro-detect":
         rows = np.concatenate([before, after])
         split = detect_split(names, values[rows])
@@ -141,6 +160,32 @@ def rank_case(case: Path, variant: str) -> tuple[list[str], dict]:
         normal, anomal = values[before], values[after]
     floor = "spread" if variant == "baro-spread" else "one"
     return [r.name for r in baro.rank(names, normal, anomal, floor)], info
+
+
+def resample(times: np.ndarray, values: np.ndarray, step: int) -> tuple[np.ndarray, np.ndarray]:
+    """Mean per ``step`` seconds (rows without a time are dropped)."""
+    ok = np.isfinite(times)
+    times, values = times[ok], values[ok]
+    buckets = (times // step * step).astype(int)
+    keys, inverse = np.unique(buckets, return_inverse=True)
+    sums = np.zeros((len(keys), values.shape[1]))
+    np.add.at(sums, inverse, values)
+    counts = np.bincount(inverse, minlength=len(keys))[:, None]
+    return keys.astype(float), sums / counts
+
+
+def online(names: list[str], times, values, inject: float, sensitivity: float = SENSITIVITY):
+    """(alert row, finding, rows) of the first change the watcher reports, or (None, None, rows)."""
+    t, x = resample(times, values, ONLINE_STEP)
+    watch = np.array([baro.indicator(n) in baro.SLI for n in names])
+    reported = 0
+    for end in range(4 * CHECK_ROWS, len(x) + 1, CHECK_ROWS):
+        found = baro.find_change(
+            x[:end], watch, min_before=12, min_after=6, after=reported, sensitivity=sensitivity
+        )
+        if found is not None:
+            return end, found, t, x
+    return None, None, t, x
 
 
 def _series(path: Path, inject: float, rows: int, drop_last: int = 0):
@@ -177,16 +222,22 @@ def mm_rank(case: Path, names, times, values, inject: float) -> list[str]:
     return [n for n, _ in scored]
 
 
-def run(tasks: Path, variant: str, out: Path, limit: int | None = None) -> Path:
+def run(
+    tasks: Path,
+    variant: str,
+    out: Path,
+    limit: int | None = None,
+    sensitivity: float = SENSITIVITY,
+) -> Path:
     cases = sorted(p for p in (tasks / "cases").iterdir() if p.is_dir())[:limit]
     dataset = tasks.name
     path = out / f"preds.{dataset}.{variant}.jsonl"
     began = time.monotonic()
-    lines, offsets = [], []
+    lines, offsets, first = [], [], []
     for case in cases:
         start = time.monotonic()
         try:
-            ranks, info = rank_case(case, variant)
+            ranks, info = rank_case(case, variant, sensitivity)
             pred = {"case_id": case.name, "ranks": ranks, "model": f"logpipe-{variant}"}
         except (OSError, ValueError, KeyError) as error:
             pred, info = {"case_id": case.name, "ranks": [], "error": str(error)}, {}
@@ -194,11 +245,32 @@ def run(tasks: Path, variant: str, out: Path, limit: int | None = None) -> Path:
         if "detected_offset_s" in info:
             offsets.append(info["detected_offset_s"])
             pred["detected_offset_s"] = info["detected_offset_s"]
+        for key in ("alert_offset_s", "change_offset_s", "missed"):
+            if key in info:
+                pred[key] = info[key]
+        if "first_ranks" in info:
+            first.append({"case_id": case.name, "ranks": info["first_ranks"]})
+        elif variant == "baro-online":
+            first.append({"case_id": case.name, "ranks": []})
         lines.append(json.dumps(pred))
     out.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines) + "\n", "utf-8")
     took = time.monotonic() - began
     note = ""
+    if variant == "baro-online":
+        preds = [json.loads(line) for line in lines]
+        alerts = [p["alert_offset_s"] for p in preds if "alert_offset_s" in p]
+        early = sum(a < 0 for a in alerts)
+        late = [a for a in alerts if a >= 0]
+        note = (
+            f", alerted {len(late)}/{len(preds)} after the injection"
+            f" (median {np.median(late) if late else float('nan'):.0f} s later),"
+            f" {early} false alarm(s) before it"
+        )
+        (out / f"preds.{dataset}.baro-online-first.jsonl").parent.mkdir(parents=True, exist_ok=True)
+        (out / f"preds.{dataset}.baro-online-first.jsonl").write_text(
+            "".join(json.dumps(f) + "\n" for f in first), "utf-8"
+        )
     if offsets:
         off = np.abs(offsets)
         note = f", change found {np.median(off):.0f} s from the injection (median)"
@@ -216,10 +288,16 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--out", type=Path, help="where preds go (default: TASKS/../..)")
     ap.add_argument("--variants", nargs="*", choices=VARIANTS, help="default: every variant")
     ap.add_argument("--limit", type=int, help="only the first N cases of each dataset")
+    ap.add_argument(
+        "--sensitivity",
+        type=float,
+        default=SENSITIVITY,
+        help="baro-online: how far (robust z) a watched series must move to alert",
+    )
     args = ap.parse_args(argv)
     for tasks in args.tasks:
         variants = args.variants or [
             v for v in VARIANTS if v != "mmbaro" or not tasks.name.startswith("re1")
         ]
         for variant in variants:
-            run(tasks, variant, args.out or tasks.parent.parent, args.limit)
+            run(tasks, variant, args.out or tasks.parent.parent, args.limit, args.sensitivity)

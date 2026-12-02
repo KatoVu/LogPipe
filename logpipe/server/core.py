@@ -55,6 +55,7 @@ from ..settings import RuntimeSettings, get_settings
 from ..sources.file_replay import LogEvent
 from ..unresolved import UnresolvedQueue
 from . import review
+from .baro import MetricStore, MetricWatch
 from .control import ControlStore
 from .drift import Drift, histogram, sequence_signal
 from .groups import Groups
@@ -63,7 +64,7 @@ from .metrics import (
     MetricRules,
     Metrics,
 )
-from .stores import reads_for, series_for
+from .stores import reads_for, series_for, service_series_for
 from .volume import Volume
 
 if TYPE_CHECKING:
@@ -312,6 +313,15 @@ class Server:
         self.metric_rules = MetricRules(control)
         self.drift = Drift()
         self.volume = Volume(control)
+        mcfg = self.config.metrics
+        self.metric_store = MetricStore(
+            service_series_for(store),
+            control,
+            step=mcfg.step_seconds,
+            keep_hours=mcfg.keep_hours,
+            cap=mcfg.max_series,
+        )
+        self.metric_watch = MetricWatch(self.metric_store, control, mcfg.check_seconds)
         self.graph = GraphService(
             control,
             MemoryGraph(),
@@ -2217,6 +2227,7 @@ class Server:
                 if self.dd_sync is not None:
                     self.dd_sync.tick(self)
                 self.volume.tick(self)
+                self.metric_watch.tick(self)
                 if self.config.graph.enabled:
                     self.graph.tick(self)
             except Exception:
@@ -2226,6 +2237,10 @@ class Server:
         self._stop.set()
         self.persist()
         self.volume.save()
+        try:
+            self.metric_store.flush(time.time() + 2 * self.metric_store.step)
+        except Exception:  # the store may already be gone; the ring is all that's lost
+            LOGGER.warning("could not save the last service metrics", exc_info=True)
         self.graph.store.close()
         with self.lock:
             self.pipeline.finish()

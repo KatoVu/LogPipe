@@ -5,6 +5,7 @@ import asyncio
 import importlib.metadata
 import json
 import os
+import time
 import uuid
 import zlib
 from collections import Counter
@@ -26,6 +27,7 @@ from ..enrich.sql_guard import validate_sql
 from ..graph import traces
 from ..parsing.grok import compile_rule, rule_from_template
 from ..registry import UNK_TEMPLATE_ID
+from . import baro as baro_server
 from . import otlp
 from .auth import COOKIE, DEFAULT_PASSWORD, Auth
 from .core import Busy, KeyScope, Server, now_iso
@@ -213,6 +215,22 @@ def create_app(server: Server, info: dict | None = None) -> FastAPI:
             traces.ingest(server.graph.calls, traces.decode(raw, ctype))
         except ValueError as error:
             raise HTTPException(400, str(error)) from error
+        proto = ctype.split(";")[0].strip() == otlp.PROTOBUF
+        return Response(
+            b"" if proto else b"{}", media_type=otlp.PROTOBUF if proto else "application/json"
+        )
+
+    @app.post("/v1/metrics")
+    async def otlp_metrics(request: Request, key: Annotated[dict, Depends(agent_key)]) -> Response:
+        """OTLP/HTTP metrics, JSON or protobuf: gauges, sums (as rates) and histograms (as
+        means) per service, which BARO watches for changes and ranks for a root cause."""
+        raw = await body(request)
+        ctype = request.headers.get("content-type", "application/json")
+        try:
+            points = otlp.metric_points(otlp.decode_metrics(raw, ctype))
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from error
+        server.metric_store.add(points)
         proto = ctype.split(";")[0].strip() == otlp.PROTOBUF
         return Response(
             b"" if proto else b"{}", media_type=otlp.PROTOBUF if proto else "application/json"
@@ -634,6 +652,43 @@ def create_app(server: Server, info: dict | None = None) -> FastAPI:
             "cpus": os.cpu_count(),
             **server.metrics.series(clamp(minutes)),
         }
+
+    @app.get("/api/metrics")
+    def service_metrics(minutes: int = 60) -> dict:
+        """Every service's metrics (sparklines), what is unusual now, and the BARO watcher."""
+        params = baro_server.Params.of(server.settings)
+        out = baro_server.overview(server.metric_store, clamp(minutes), params)
+        out["watch"] = server.metric_watch.status() | {
+            "enabled": server.settings.baro_enabled,
+            "sensitivity": params.sensitivity,
+            "window_minutes": params.window_minutes,
+        }
+        out["changes"] = [w for w in server.warnings() if w["kind"] == "metrics"][-50:]
+        return out
+
+    @app.get("/api/metrics/series")
+    def service_series(ids: str, minutes: int = 60) -> dict:
+        """Chosen series (comma-separated ids, at most 24) in full."""
+        chosen = [i for i in ids.split(",") if i][:24]
+        return baro_server.detail(server.metric_store, chosen, clamp(minutes))
+
+    @app.post("/api/metrics/analyze")
+    def analyze_metrics(body: Annotated[dict | None, Body()] = None) -> dict:
+        """BARO now: ``at`` (ISO time) splits there; without it BOCPD finds the change in the
+        last ``minutes`` (default: the window setting). Nothing found is a 200 with ``found``
+        false, so the page can say so."""
+        body = body or {}
+        params = baro_server.Params.of(server.settings)
+        end = time.time()
+        if body.get("end"):
+            end = datetime.fromisoformat(str(body["end"])).timestamp()
+        minutes = float(body.get("minutes") or params.window_minutes)
+        if not 1 <= minutes <= 7 * 24 * 60:
+            raise ValueError("minutes: between 1 and 10080")
+        at = datetime.fromisoformat(str(body["at"])).timestamp() if body.get("at") else None
+        start = end - minutes * 60 if at is None else min(end - minutes * 60, at - 60)
+        found = baro_server.analyze(server.metric_store, start, end, params, at=at)
+        return {"found": found is not None, **(found or {})}
 
     @app.get("/api/drift")
     def drift() -> dict:

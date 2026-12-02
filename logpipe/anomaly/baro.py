@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 from scipy.special import gammaln
@@ -186,3 +186,138 @@ def detect(x: np.ndarray, hazard: float = HAZARD, scaled: bool = False) -> list[
         x = x[:, None]
     maxes = bocpd(x if scaled else minmax(x), hazard)
     return [Change(i - int(maxes[i]), i, j) for i, j in change_points(maxes)]
+
+
+RELATIVE = 0.1  # a change smaller than this share of a series' usual level is noise
+SLI = ("latency", "error")  # what users feel; BARO watches these for the change
+INDICATORS = (
+    ("error", ("error", "fail", "5xx", "exception", "fault")),
+    ("latency", ("latency", "duration", "response_time", "resp_time", "_lat", ".lat")),
+    ("cpu", ("cpu",)),
+    ("mem", ("mem", "rss", "heap")),
+    ("disk", ("disk", "filesystem", "blkio", "diskio", ".fs.", "io.")),
+    ("net", ("net", "socket", "tcp", "conn")),
+    ("traffic", ("request", "rps", "throughput", "workload", "calls", "count", "rate")),
+)
+
+
+def indicator(name: str) -> str:
+    """What a metric measures, from its name: error, latency, cpu, mem, disk, net, traffic or
+    other (``http.server.request.duration`` -> latency, ``container_cpu_usage`` -> cpu)."""
+    n = name.split("{", 1)[0].lower()
+    for kind, words in INDICATORS:
+        if any(w in n for w in words):
+            return kind
+    return "other"
+
+
+def fill(x: np.ndarray) -> np.ndarray:
+    """Gaps carried forward, and back from a column's first value; an empty column stays NaN."""
+    x = np.array(x, dtype=float)
+    for j in range(x.shape[1]):
+        col = x[:, j]
+        ok = np.flatnonzero(~np.isnan(col))
+        if len(ok) == 0:
+            continue
+        idx = np.where(np.isnan(col), 0, np.arange(len(col)))
+        idx[: ok[0]] = ok[0]
+        np.maximum.accumulate(idx, out=idx)
+        x[:, j] = col[idx]
+    return x
+
+
+def shift(normal: np.ndarray, anomal: np.ndarray, upward: np.ndarray | None = None) -> np.ndarray:
+    """How far each column typically sits from its past after the change: the median robust z
+    (IQR scaled, the spread floor so units don't matter, and never less than ``RELATIVE`` of the
+    usual level, so 4.6 ms becoming 4.8 ms is not a change however steady 4.6 ms was). Columns marked ``upward`` count only a
+    rise (latency and errors getting better is not a fault); the rest count either way."""
+    median, scale = iqr_scale(normal, "spread")
+    scale = np.maximum(scale, RELATIVE * np.abs(median))
+    z = np.nanmedian((np.asarray(anomal, dtype=float) - median) / scale, axis=0)
+    if upward is None:
+        return np.abs(z)
+    return np.where(upward, np.maximum(z, 0), np.abs(z))
+
+
+@dataclass(frozen=True)
+class Finding:
+    split: int  # first row of the anomaly
+    detected: int  # rows seen when BOCPD moved there
+    strength: float  # the largest typical robust z of a watched series after the split
+    signals: tuple[tuple[int, float], ...]  # (column, typical z) that moved, strongest first
+    kind: str = "sli"  # "sli": latency or errors moved; "resource": only other series did
+
+
+def find_change(
+    x: np.ndarray,
+    watch: np.ndarray,
+    *,
+    hazard: float = HAZARD,
+    min_before: int = 10,
+    min_after: int = 6,
+    after: int = 0,
+    max_dims: int = 40,
+    sensitivity: float = 0.0,
+) -> Finding | None:
+    """The strongest change in the window ``x`` (rows in time order, gaps filled) whose
+    anomaly began at row ``after`` or later and has lasted ``min_after`` rows.
+
+    BOCPD runs over the ``watch`` columns (the SLIs; every varying column when none varies) and
+    proposes change points; each is weighed by how far the watched series typically moved
+    (:func:`shift`), and the strongest one at or above ``sensitivity`` wins. At most
+    ``max_dims`` columns go into BOCPD: those that moved most in the latest ``min_after`` rows.
+    """
+    x = np.asarray(x, dtype=float)
+    n = len(x)
+    if n < min_before + min_after:
+        return None
+    usable = varies(x) & ~np.isnan(x).any(axis=0)
+    cols = np.flatnonzero(watch & usable)
+    upward = True
+    if len(cols) == 0:
+        cols, upward = np.flatnonzero(usable), False
+    if len(cols) == 0:
+        return None
+    if len(cols) > max_dims:
+        moved = shift(x[: n - min_after, cols], x[n - min_after :, cols])
+        cols = cols[np.argsort(-moved, kind="stable")[:max_dims]]
+    xs = x[:, cols]
+    up = np.full(len(cols), upward)
+    best: Finding | None = None
+    for change in detect(xs, hazard):
+        s = change.at
+        if s < max(min_before, after) or n - s < min_after:
+            continue
+        z = shift(xs[:s], xs[s:], up)
+        strength = float(z.max())
+        if strength < sensitivity or (best is not None and strength <= best.strength):
+            continue
+        order = np.argsort(-z, kind="stable")
+        signals = tuple((int(cols[j]), float(z[j])) for j in order if z[j] >= sensitivity / 2)
+        best = Finding(s, change.detected, strength, signals[:10])
+    return best
+
+
+RESOURCE_FACTOR = 2.0  # resource series (cpu, memory, ...) must move this much further to alert
+
+
+def watch(
+    x: np.ndarray,
+    sli: np.ndarray,
+    *,
+    sensitivity: float,
+    resource_factor: float = RESOURCE_FACTOR,
+    **kw,
+) -> Finding | None:
+    """What the server alerts on: a change in the latency and error series (BARO), else a change
+    in the other series alone (a CPU or memory anomaly users don't feel yet) that moved
+    ``resource_factor`` times further. Each pass runs BOCPD over its own series: mixing many
+    resource series into the SLIs blurs the change BOCPD has to find."""
+    if sli.any():
+        found = find_change(x, sli, sensitivity=sensitivity, **kw)
+        if found is not None:
+            return found
+        sensitivity *= resource_factor
+    # with no latency or error series at all, the others are all there is: no extra margin
+    rest = find_change(x, ~sli, sensitivity=sensitivity, **kw)
+    return replace(rest, kind="resource") if rest is not None else None
