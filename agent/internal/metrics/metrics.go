@@ -91,7 +91,11 @@ func (c *Collector) Collect(ctx context.Context, now time.Time) []Point {
 		f.Close()
 		add(c.Host, "system.memory.usage", "By", used, ok)
 	}
-	if f, err := os.Open(c.Proc + "/net/dev"); err == nil {
+	netdev := c.Proc + "/net/dev"
+	if c.Proc != "/proc" {
+		netdev = c.Proc + "/1/net/dev" // net/ follows the reader's namespace; the host's init has the host's
+	}
+	if f, err := os.Open(netdev); err == nil {
 		rx, tx := netBytes(f)
 		f.Close()
 		v, ok := c.last.delta("net", rx+tx, now)
