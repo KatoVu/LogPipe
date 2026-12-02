@@ -1,7 +1,7 @@
 // One place for everything you set rather than look at: this browser's preferences, access
 // (password, agent keys), how the server learns, alert thresholds, and what it is running.
 import { useEffect, useState, type ReactNode } from "react";
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { api, useAction, usePoll, type Settings as ServerSettings } from "../api";
 import { ChangePassword, logout, usePasswordRequired } from "../login";
 import { DesktopToggle, SoundToggle } from "../notify";
@@ -13,7 +13,7 @@ import { RulesEditor, type SystemData } from "./System";
 
 const SECTIONS: [string, string][] = [
   ["appearance", "Appearance"], ["notifications", "Notifications"], ["security", "Password & session"],
-  ["keys", "API keys"], ["ask", "Ask"], ["learning", "Learning"], ["alerts", "Metric alerts"], ["drift", "Model drift"],
+  ["keys", "API keys"], ["ask", "Ask"], ["learning", "Learning"], ["metrics", "Service metrics (BARO)"], ["alerts", "Metric alerts"], ["drift", "Model drift"],
   ["shortcuts", "Keyboard shortcuts"], ["about", "About this server"],
 ];
 
@@ -74,6 +74,48 @@ function Learning({ s }: { s: ServerSettings }) {
         {save.error && <span className="error-text">{save.error.message}</span>}
       </div>
     </form>
+  );
+}
+
+const BARO_FIELDS = ["baro_window_minutes", "baro_sensitivity", "baro_min_minutes", "baro_resolve_minutes", "baro_hazard"] as const;
+type BaroField = (typeof BARO_FIELDS)[number];
+
+function BaroSettings({ s }: { s: ServerSettings }) {
+  const pick = () => Object.fromEntries(BARO_FIELDS.map((k) => [k, s[k]])) as Record<BaroField, number>;
+  const [v, setV] = useState(pick);
+  const toggle = useAction((on: boolean) => api("/api/settings", { method: "PUT", json: { baro_enabled: on } }));
+  const save = useAction(() => api("/api/settings", { method: "PUT", json: v }));
+  const dirty = BARO_FIELDS.some((k) => v[k] !== s[k]);
+  const field = (k: BaroField, label: string, help: string, props: object) => (
+    <label className="field">{label}
+      <input type="number" value={v[k]} onChange={(e) => setV({ ...v, [k]: Number(e.target.value) })} disabled={!s.baro_enabled} {...props} />
+      <span className="muted small" style={{ fontWeight: 400 }}>{help}</span>
+    </label>
+  );
+  return (
+    <div className="stack">
+      <Switch checked={s.baro_enabled} disabled={toggle.isPending} onChange={(on) => toggle.mutate(on)} label="Look for changes in service metrics" />
+      <p className="muted small" style={{ margin: 0 }}>
+        BARO watches the latency and error series sent to <span className="mono">/v1/metrics</span> with Bayesian change point detection. When they
+        change, every series is ranked by how far its typical value since then sits from its own normal before, and the change opens on
+        the <Link to="/metrics">Metrics</Link> page naming the likely root-cause service. CPU, memory and other series alert on their own only when they move twice as far.
+      </p>
+      <form className="stack" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+        <div className="grid cols-2">
+          {field("baro_sensitivity", "Sensitivity (robust z)", "How far a watched series must typically sit from its normal, in interquartile ranges, to open a change. Lower finds more, and more false alarms; 5 found 83% of RCAEval's Online Boutique faults within 2 minutes.", { min: 1, max: 1000, step: "any" })}
+          {field("baro_min_minutes", "Must last (minutes)", "A change shorter than this is a blip, not an incident.", { min: 0.5, max: 60, step: "any" })}
+          {field("baro_window_minutes", "History read (minutes)", "How much history each check reads: the normal a change is compared with. At least five minutes of it come before any change.", { min: 10, max: 1440, step: 1 })}
+          {field("baro_resolve_minutes", "Resolve after (minutes)", "A change closes once its series have been back near normal this long.", { min: 1, max: 1440, step: "any" })}
+          {field("baro_hazard", "Expected steps between changes", "The change point detector's prior (BARO's hazard, 50). Higher makes it slower to believe in a change.", { min: 2, max: 100000, step: 1 })}
+        </div>
+        <div className="row">
+          <button className="btn primary" disabled={!dirty || save.isPending || !s.baro_enabled}>Save</button>
+          {dirty && <button type="button" className="btn ghost" onClick={() => setV(pick())}>Discard</button>}
+          {save.isSuccess && !dirty && <span className="small muted" role="status">Saved</span>}
+          {(save.error || toggle.error) && <span className="error-text">{(save.error ?? toggle.error)!.message}</span>}
+        </div>
+      </form>
+    </div>
   );
 }
 
@@ -150,6 +192,9 @@ export default function Settings() {
           </Section>
           <Section id="learning" title="Learning" hint="How the server drafts templates for new sources and retrains anomaly models.">
             {settings ? <Learning key={JSON.stringify(settings)} s={settings} /> : <Loading />}
+          </Section>
+          <Section id="metrics" title="Service metrics (BARO)" hint="Root cause from your services' metrics: when they changed, and which service it started in.">
+            {settings ? <BaroSettings key={JSON.stringify(settings)} s={settings} /> : <Loading />}
           </Section>
           <Section id="alerts" title="Metric alerts" hint="Fire when a server metric stays past its threshold for the set time; shown on System, as a toast and in the sidebar.">
             {metrics ? <RulesEditor metrics={metrics} /> : <Loading />}
