@@ -36,6 +36,7 @@ LOGGER = logging.getLogger("logpipe.baro")
 CAUSES = 15  # ranked series kept on a warning
 SIGNALS = 6
 BASELINE_SECONDS = 300  # a change needs this much normal before it to be judged against
+RANK_SECONDS = 600  # causes are ranked on 10 minutes either side of the change, as BARO and RCAEval
 
 
 def iso(ts: float) -> str:
@@ -297,7 +298,7 @@ class MetricStore:
 @dataclass(frozen=True)
 class Params:
     window_minutes: float = 60
-    sensitivity: float = 4.0
+    sensitivity: float = 5.0
     min_minutes: float = 2
     resolve_minutes: float = 5
     hazard: float = baro.HAZARD
@@ -319,10 +320,13 @@ def _usable(x: np.ndarray, rows_min: int) -> np.ndarray:
     return have >= max(rows_min, len(x) // 2)
 
 
-def explain(series: list[Series], x: np.ndarray, times: np.ndarray, split: int) -> list[dict]:
-    """BARO's ranking of every series across the split: the rows before are normal."""
+def explain(series: list[Series], x: np.ndarray, split: int, rows: int) -> list[dict]:
+    """BARO's ranking of every series across the split: the ``rows`` before are normal, the
+    ``rows`` after anomalous. An older past can hold an earlier incident, which makes the same
+    fault look normal, and a longer after lets the calm that follows a fault dilute it."""
     names = [s.id for s in series]
-    ranked = baro.rank(names, x[:split], x[split:], stat="median")
+    normal, anomal = x[max(0, split - rows) : split], x[split : split + rows]
+    ranked = baro.rank(names, normal, anomal, stat=baro.STAT)
     by_id = {s.id: (i, s) for i, s in enumerate(series)}
     out = []
     for r in ranked[:CAUSES]:
@@ -331,8 +335,8 @@ def explain(series: list[Series], x: np.ndarray, times: np.ndarray, split: int) 
             s.meta()
             | {
                 "score": round(r.score, 2),
-                "before": round(float(np.nanmedian(x[:split, i])), 4),
-                "peak": round(float(np.nanmax(x[split:, i])), 4),
+                "before": round(float(np.nanmedian(normal[:, i])), 4),
+                "peak": round(float(np.nanmax(anomal[:, i])), 4),
                 "now": round(float(x[-1, i]), 4),
             }
         )
@@ -397,7 +401,7 @@ def analyze(
         if found is None:
             return None
         split, signals, strength = found.split, list(found.signals[:SIGNALS]), found.strength
-    causes = explain(series, x, times, split)
+    causes = explain(series, x, split, int(RANK_SECONDS // step))
     return {
         "trigger": found.kind if found else ("sli" if watch.any() else "resource"),
         "change_at": iso(times[split]),

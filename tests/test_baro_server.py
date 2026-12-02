@@ -141,14 +141,15 @@ def test_ring_keeps_the_last_hours_and_caps_series():
     assert x[-1, 0] == 99.0 and len(times) == 100
 
 
-def feed(store, minutes, fault_at, *, seed=0, recover_at=None):
+def feed(store, minutes, fault_at, *, seed=0, recover_at=None, earlier=None):
     """Three services every 10 s; from ``fault_at`` (minutes) cart's CPU saturates and the
-    frontend's latency follows."""
+    frontend's latency follows (and in the ``earlier`` (start, end) minutes too)."""
     rng = np.random.default_rng(seed)
     pts = []
     for i in range(minutes * 6):
         ts = NOW + i * 10
         bad = i >= fault_at * 6 and (recover_at is None or i < recover_at * 6)
+        bad = bad or (earlier is not None and earlier[0] * 6 <= i < earlier[1] * 6)
         vals = {
             ("frontend", "http.server.duration", "ms"): rng.normal(120, 8) + (120 if bad else 0),
             ("frontend", "cpu", "%"): rng.normal(30, 3),
@@ -223,6 +224,13 @@ def test_analyze_finds_the_change_and_blames_the_right_service():
     # with the time given, the split is there
     at = analyze(store, end - 3600, end, Params(), at=NOW + 40 * 60)
     assert at is not None and at["services"][0] == "cart"
+
+
+def test_an_earlier_incident_in_the_window_does_not_hide_the_cause():
+    store = MetricStore(step=10, keep_hours=2)
+    end = feed(store, 60, fault_at=50, earlier=(0, 35))
+    found = analyze(store, end - 3600, end, Params(), at=NOW + 50 * 60)
+    assert found is not None and found["services"][0] == "cart"
 
 
 def test_quiet_metrics_raise_nothing():

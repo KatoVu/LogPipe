@@ -14,17 +14,21 @@ gaps carried forward, memory in MB.
 Variants:
 
 * ``baro``: BARO's RobustScorer with the injection time given (what RCAEval reports).
-* ``baro-median``: the RobustScorer scoring a metric by its typical robust z after the
-  injection instead of its peak (logpipe's default): a fault lasts, a spike doesn't.
+* ``baro-median``: the RobustScorer scoring a metric by its typical (median) robust z after
+  the injection instead of its peak.
+* ``baro-q70``: the same with its 70th percentile, logpipe's default (:data:`baro.STAT`): the
+  level a metric held for at least 30 % of the time, which a lasting or intermittent fault
+  reaches and a spike doesn't.
 * ``baro-spread``: the same, but a metric flat before the fault is scaled by its own spread
   instead of by 1, so its unit doesn't decide its score (logpipe's default online).
 * ``baro-detect``: no injection time. Multivariate BOCPD over the latency and error series finds
   when the anomaly began (BARO's first change point), and the RobustScorer splits there.
-* ``baro-online``: the server's watcher replayed. Rows averaged every ``ONLINE_STEP`` seconds
-  arrive one at a time; every 30 s :func:`~logpipe.anomaly.baro.find_change` looks at everything
-  so far, as the server does each check. The first change it reports is the alert (before the
-  injection: a false alarm); the ranking is the incident's once the case's data is all in. A
-  case with no alert after the injection has no ranking: the server would have said nothing.
+* ``baro-online``: the server's :class:`~logpipe.server.baro.MetricWatch` replayed with its
+  default settings, every 30 s on the data so far (rows averaged every ``ONLINE_STEP`` seconds).
+  The case's ranking is the causes of the warning a user would open for the fault (still open at
+  the injection, or opened after it) once the case's data is all in; ``baro-online-first`` is
+  the same warning's causes when it opened. Warnings opened before the injection are false
+  alarms. A case with no such warning has no ranking: the server would have said nothing.
 * ``mmbaro``: multi-source BARO (RE2/RE3): metrics every 15 s, log-template counts (``logts``)
   and trace error and latency series, all ranked together.
 """
@@ -36,6 +40,7 @@ import csv
 import json
 import math
 import time
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
@@ -43,14 +48,21 @@ import numpy as np
 
 from ..anomaly import baro
 
-VARIANTS = ("baro", "baro-median", "baro-spread", "baro-detect", "baro-online", "mmbaro")
+VARIANTS = (
+    "baro",
+    "baro-median",
+    "baro-q70",
+    "baro-spread",
+    "baro-detect",
+    "baro-online",
+    "mmbaro",
+)
 LENGTH = 20  # minutes, RCAEval's default --length
 ROWS = LENGTH * 60 // 2  # rows on each side: main.py's "minutes -> seconds // 2"
 MM_STEP = 15  # the multi-source method reads one metrics row in 15
 MM_ROWS = LENGTH * 4 // 2  # rows of logts / tracets on each side (15 s each)
 ONLINE_STEP = 5  # seconds per row, as the server's buckets (its default is 10 s)
 CHECK_ROWS = 6  # a check every 30 s
-SENSITIVITY = 3.0
 
 
 def read_csv(path: Path) -> tuple[list[str], np.ndarray]:
@@ -135,7 +147,7 @@ def detect_split(names: list[str], values: np.ndarray) -> int:
     return changes[0].detected if changes else len(values) // 2
 
 
-def rank_case(case: Path, variant: str, sensitivity: float = SENSITIVITY) -> tuple[list[str], dict]:
+def rank_case(case: Path, variant: str, sensitivity: float | None = None) -> tuple[list[str], dict]:
     task = json.loads((case / "task.json").read_text())
     inject = float(task["inject_time"])
     names, times, values = metrics(case)
@@ -144,7 +156,8 @@ def rank_case(case: Path, variant: str, sensitivity: float = SENSITIVITY) -> tup
     if variant == "mmbaro":
         return mm_rank(case, names, times, values, inject), info
     if variant == "baro-online":
-        alert, found, final = online(names, times, values, sensitivity)
+        alert, found, final, early = online(names, times, values, inject, sensitivity)
+        info["false_alarms"] = early
         if found is None:
             info["missed"] = True
             return [], info
@@ -161,7 +174,7 @@ def rank_case(case: Path, variant: str, sensitivity: float = SENSITIVITY) -> tup
     else:
         normal, anomal = values[before], values[after]
     floor = "spread" if variant == "baro-spread" else "one"
-    stat = "median" if variant == "baro-median" else "max"
+    stat = {"baro-median": "median", "baro-q70": "q70"}.get(variant, "max")
     return [r.name for r in baro.rank(names, normal, anomal, floor, stat)], info
 
 
@@ -177,14 +190,30 @@ def resample(times: np.ndarray, values: np.ndarray, step: int) -> tuple[np.ndarr
     return keys.astype(float), sums / counts
 
 
-def online(names: list[str], times, values, sensitivity: float = SENSITIVITY):
-    """The server's own code on a case: every series into a :class:`MetricStore` (one mean per
-    ``ONLINE_STEP``), then :func:`~logpipe.server.baro.analyze` at each check as the watcher runs
-    it. Returns (the alert's time, what it found, the ranking once all data is in), or Nones."""
-    from ..server.baro import MetricStore, Params, analyze
+class _Server:
+    """What :class:`~logpipe.server.baro.MetricWatch` needs of the server: its warnings."""
+
+    def __init__(self, control):
+        self.control = control
+
+    def _warn(self, kind: str, subject: str, title: str, detail: str, streams: list[str]) -> dict:
+        doc = {"id": f"{kind}:{subject}", "kind": kind, "subject": subject, "title": title}
+        return self.control.put("warning", doc["id"], doc | {"detail": detail, "status": "open"})
+
+
+def online(names: list[str], times, values, inject: float, sensitivity: float | None = None):
+    """The server's own watcher on a case: every series into a :class:`MetricStore` (one mean
+    per ``ONLINE_STEP``), and :class:`MetricWatch` checking every 30 s with the server's default
+    settings, opening, following and resolving its warnings. The case's answer is the warning a
+    user would open for the fault: the first one still open at the injection or opened after it.
+    Returns (when it opened, its causes then, its causes at the end, how many warnings opened
+    before the injection), or Nones when there is none."""
+    from ..server.baro import MetricStore, MetricWatch, Params
+    from ..server.control import ControlStore
+    from ..settings import RuntimeSettings
 
     t, x = resample(times, values, ONLINE_STEP)
-    store = MetricStore(step=ONLINE_STEP, keep_hours=2)
+    store = MetricStore(step=ONLINE_STEP, keep_hours=(t[-1] - t[0]) / 3600 + 1)
     split = [n.split("_", 1) if "_" in n else [n, n] for n in names]
     store.add(
         [
@@ -203,14 +232,32 @@ def online(names: list[str], times, values, sensitivity: float = SENSITIVITY):
             if not math.isnan(v)
         ]
     )
-    params = Params(window_minutes=60, sensitivity=sensitivity, min_minutes=0.5)
-    for end in range(4 * CHECK_ROWS, len(t) + 1, CHECK_ROWS):
-        found = analyze(store, float(t[0]), float(t[end - 1]), params)
-        if found is not None:
-            at = datetime.fromisoformat(found["change_at"]).timestamp()
-            final = analyze(store, float(t[0]), float(t[-1]), params, at=at)
-            return float(t[end - 1]), found, final
-    return None, None, None
+    params = Params.of(RuntimeSettings())
+    if sensitivity is not None:
+        params = replace(params, sensitivity=sensitivity)
+    control = ControlStore()
+    server, watch = _Server(control), MetricWatch(store, control, check_seconds=30)
+    opened: dict[str, tuple[float, dict]] = {}
+    for end in range(CHECK_ROWS, len(t) + 1, CHECK_ROWS):
+        now = float(t[end - 1])
+        watch.check(server, params, now)
+        for doc in control.all("warning"):
+            opened.setdefault(doc["id"], (now, doc))
+    covering = [
+        (at, first, control.get("warning", wid))
+        for wid, (at, first) in opened.items()
+        if at >= inject or _ended(control.get("warning", wid)) >= inject
+    ]
+    early = sum(at < inject for at, _ in opened.values())
+    if not covering:
+        return None, None, None, early
+    at, first, final = min(covering, key=lambda c: c[0])
+    return at, first, final, early
+
+
+def _ended(doc: dict | None) -> float:
+    resolved = (doc or {}).get("resolved_at")
+    return datetime.fromisoformat(resolved).timestamp() if resolved else math.inf
 
 
 def _ranks(found: dict | None) -> list[str]:
@@ -256,7 +303,7 @@ def run(
     variant: str,
     out: Path,
     limit: int | None = None,
-    sensitivity: float = SENSITIVITY,
+    sensitivity: float | None = None,
 ) -> Path:
     cases = sorted(p for p in (tasks / "cases").iterdir() if p.is_dir())[:limit]
     dataset = tasks.name
@@ -274,7 +321,7 @@ def run(
         if "detected_offset_s" in info:
             offsets.append(info["detected_offset_s"])
             pred["detected_offset_s"] = info["detected_offset_s"]
-        for key in ("alert_offset_s", "change_offset_s", "missed", "trigger"):
+        for key in ("alert_offset_s", "change_offset_s", "missed", "trigger", "false_alarms"):
             if key in info:
                 pred[key] = info[key]
         if "first_ranks" in info:
@@ -289,12 +336,13 @@ def run(
     if variant == "baro-online":
         preds = [json.loads(line) for line in lines]
         alerts = [p["alert_offset_s"] for p in preds if "alert_offset_s" in p]
-        early = sum(a < 0 for a in alerts)
+        early = sum(p.get("false_alarms", 0) > 0 for p in preds)
         late = [a for a in alerts if a >= 0]
         note = (
             f", alerted {len(late)}/{len(preds)} after the injection"
             f" (median {np.median(late) if late else float('nan'):.0f} s later),"
-            f" {early} false alarm(s) before it"
+            f" {len(alerts) - len(late)} still open from before it,"
+            f" {early} case(s) with a false alarm before it"
         )
         (out / f"preds.{dataset}.baro-online-first.jsonl").parent.mkdir(parents=True, exist_ok=True)
         (out / f"preds.{dataset}.baro-online-first.jsonl").write_text(
@@ -320,8 +368,8 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument(
         "--sensitivity",
         type=float,
-        default=SENSITIVITY,
-        help="baro-online: how far (robust z) a watched series must move to alert",
+        help="baro-online: how far (robust z) a watched series must move to alert"
+        " (default: the server's, baro_sensitivity)",
     )
     args = ap.parse_args(argv)
     for tasks in args.tasks:

@@ -85,6 +85,18 @@ def test_robust_scores_match_sklearn_robust_scaler():
     np.testing.assert_allclose(robust_scores(normal, anomal), ((anomal - med) / iqr).max(axis=0))
 
 
+def test_q70_blames_an_intermittent_fault_over_a_spike_and_a_drift():
+    rng = np.random.default_rng(3)
+    normal, anomal = rng.normal(10, 1, (100, 3)), rng.normal(10, 1, (100, 3))
+    anomal[np.arange(100) % 5 < 2, 0] += 6  # fails 40 % of the time: the median barely moves
+    anomal[50, 1] = 60  # one spike: the max's pick
+    anomal[:, 2] += np.linspace(0, 5, 100)  # slow creep
+    names = ["svc_err", "noisy_lat", "cache_mem"]
+    assert rank(names, normal, anomal)[0].name == "noisy_lat"
+    assert rank(names, normal, anomal, stat="median")[0].name == "cache_mem"
+    assert rank(names, normal, anomal, stat="q70")[0].name == "svc_err"
+
+
 def test_spread_floor_uses_the_past_variation():
     normal = np.array([[0.0], [0.0], [0.0], [0.0], [10.0]])  # IQR 0, std 4
     assert robust_scores(normal, np.array([[8.0]]), "spread")[0] == pytest.approx(2.0)
