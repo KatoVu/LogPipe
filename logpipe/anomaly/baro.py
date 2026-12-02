@@ -17,7 +17,8 @@ Bayesian Online Change Point Detection" (FSE 2024), and its MIT reference code
 The reference computes the run-length posterior in probability space and inverts a matrix per run
 length per step. This keeps it in log space (no underflow when there are many series) and updates
 each run length's precision with a rank-one (Sherman-Morrison) step, so a step costs O(r·d²)
-instead of O(r·d³); the posterior is the same.
+instead of O(r·d³), and drops runs whose probability is negligible (below e^-30 of the most
+likely), so r stays small; the most likely run length is the same.
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ import numpy as np
 from scipy.special import gammaln
 
 HAZARD = 50  # the reference's constant hazard: a change every 50 steps a priori
+PRUNE = 30.0  # runs below e^-PRUNE of the most likely one are dropped
 
 
 def minmax(x: np.ndarray) -> np.ndarray:
@@ -55,40 +57,47 @@ def bocpd(x: np.ndarray, hazard: float = HAZARD) -> np.ndarray:
     if n == 0 or d == 0:
         return maxes
     log_h, log_1mh = math.log(1 / hazard), math.log1p(-1 / hazard)
-    # Prior, as the reference's MultivariateT(dims=d): mean 0, kappa 1, dof d + 1, scale I.
-    # ``prec`` is the reference's ``scale`` (a precision-like matrix); ``logdet`` is log|prec⁻¹|.
-    mu0, kappa0, dof0 = np.zeros(d), 1.0, d + 1.0
-    mu, kappa, dof = mu0[None, :].copy(), np.array([kappa0]), np.array([dof0])
-    prec, logdet = np.eye(d)[None, :, :].copy(), np.zeros(1)
-    log_r = np.zeros(1)  # log P(run length = r | data so far), r = 0..t
+    # One slot per run, by the step it started at, so nothing shifts as runs grow. The prior is
+    # the reference's MultivariateT(dims=d): mean 0, kappa 1, dof d + 1, scale I. ``prec`` is the
+    # reference's ``scale`` (a precision-like matrix) and ``logdet`` is log|prec⁻¹|.
+    mu, prec = np.zeros((n + 1, d)), np.empty((n + 1, d, d))
+    kappa, dof, logdet = np.ones(n + 1), np.full(n + 1, d + 1.0), np.zeros(n + 1)
+    prec[:] = np.eye(d)
+    log_r = np.full(n + 1, -np.inf)  # log P(the current run started at step k | data so far)
+    log_r[0] = 0.0
+    live = np.zeros(1, dtype=int)  # starts still worth tracking
     for t in range(n):
-        c = x[t] - mu
-        u = np.einsum("rij,rj->ri", prec, c)
+        c = x[t] - mu[live]
+        p = prec[live]
+        u = np.einsum("rij,rj->ri", p, c)
         q = np.einsum("ri,ri->r", c, u)  # cᵀ·prec·c
-        nu = dof - d + 1
-        expanded = kappa * nu / (kappa + 1)
+        k = kappa[live]
+        nu = dof[live] - d + 1
+        expanded = k * nu / (k + 1)
         # multivariate t: loc mu, shape inv(expanded · prec), nu degrees of freedom
         log_pred = (
             gammaln((nu + d) / 2)
             - gammaln(nu / 2)
             - d / 2 * np.log(nu * math.pi)
-            - (logdet - d * np.log(expanded)) / 2
+            - (logdet[live] - d * np.log(expanded)) / 2
             - (nu + d) / 2 * np.log1p(expanded * q / nu)
         )
-        joint = log_r + log_pred
-        log_r = np.concatenate(([np.logaddexp.reduce(joint + log_h)], joint + log_1mh))
-        log_r -= np.logaddexp.reduce(log_r)
-        maxes[t + 1] = int(np.argmax(log_r))
+        joint = log_r[live] + log_pred
+        log_r[t + 1] = np.logaddexp.reduce(joint + log_h)
+        log_r[live] = joint + log_1mh
+        both = np.append(live, t + 1)
+        log_r[both] -= np.logaddexp.reduce(log_r[both])
+        maxes[t + 1] = t + 1 - int(both[np.argmax(log_r[both])])
 
-        a = kappa / (kappa + 1)
-        prec_new = prec - (a / (1 + a * q))[:, None, None] * np.einsum("ri,rj->rij", u, u)
-        logdet_new = logdet + np.log1p(a * q)
-        mu_new = (kappa[:, None] * mu + x[t]) / (kappa + 1)[:, None]
-        mu = np.concatenate((mu0[None, :], mu_new))
-        kappa = np.concatenate(([kappa0], kappa + 1))
-        dof = np.concatenate(([dof0], dof + 1))
-        prec = np.concatenate((np.eye(d)[None, :, :], prec_new))
-        logdet = np.concatenate(([0.0], logdet_new))
+        a = k / (k + 1)
+        prec[live] = p - (a / (1 + a * q))[:, None, None] * np.einsum("ri,rj->rij", u, u)
+        logdet[live] += np.log1p(a * q)
+        mu[live] = (k[:, None] * mu[live] + x[t]) / (k + 1)[:, None]
+        kappa[live] += 1
+        dof[live] += 1
+        # a run this unlikely (e^-PRUNE of the best) can't come back to win: stop tracking it
+        top = log_r[both].max()
+        live = both[log_r[both] > top - PRUNE]
     return maxes
 
 
