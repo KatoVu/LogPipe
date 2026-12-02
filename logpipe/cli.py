@@ -329,6 +329,8 @@ def _eval_module(name: str, argv: list[str]) -> None:
         from .eval.rca_eval import main as run
     elif name == "graph":
         from .eval.graph_eval import main as run
+    elif name == "baro":
+        from .eval.baro_bench import main as run
     else:
         from .eval.rcaeval_bench import main as run
     run(argv)
@@ -605,6 +607,7 @@ def main(argv: list[str] | None = None) -> None:
         ("rca", "root cause on 15 faults injected into a generated web shop"),
         ("rcaeval", "root cause on RCAEval cases (TASKS_DIR from rcaeval-agent export)"),
         ("graph", "the component graph: links learned, dependency questions, cost"),
+        ("baro", "BARO root cause from metrics on RCAEval cases (fast: no log replay)"),
     ):
         evs.add_parser(name, help=help, add_help=False).set_defaults(func=_eval_module)
 
