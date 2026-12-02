@@ -31,6 +31,8 @@ type Agent struct {
 	RemoteConfig *bool `yaml:"remote_config,omitempty" json:"remote_config"`
 	// AutoMultiLine turns on automatic multiline detection for every source without an explicit rule.
 	AutoMultiLine bool `yaml:"auto_multi_line_detection,omitempty" json:"auto_multi_line_detection"`
+	// Metrics sends the host's and its containers' CPU, memory, network and disk every 10 s.
+	Metrics *bool `yaml:"metrics,omitempty" json:"metrics"`
 }
 
 type Rule struct {
@@ -261,6 +263,8 @@ func HashBytes(b []byte) string {
 
 // RemoteEnabled defaults to true: the server can only touch remote.yaml, never hand-written files.
 func (a Agent) RemoteEnabled() bool { return a.RemoteConfig == nil || *a.RemoteConfig }
+
+func (a Agent) MetricsEnabled() bool { return a.Metrics == nil || *a.Metrics }
 
 // Get and Set edit top-level agent.yaml keys as text, keeping comments in the file.
 func Get(dir, key string) (string, error) {

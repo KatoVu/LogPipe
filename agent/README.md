@@ -15,13 +15,15 @@ docker run -d --name logpipe-agent --restart unless-stopped \
   -e LOGPIPE_HOSTNAME=$(hostname) \
   -v /var/log:/var/log:ro \
   -v /var/run/docker.sock:/var/run/docker.sock:ro \
+  -v /proc:/host/proc:ro \
   -v logpipe-agent:/var/lib/logpipe-agent \
   -v "$PWD/conf.d:/etc/logpipe-agent/conf.d" \
   ghcr.io/katovu/logpipe-agent:latest
 ```
 
 `-d --restart unless-stopped` keeps it running across crashes and reboots. `/var/log` is what it
-can tail, the Docker socket gives it other containers' logs, the `logpipe-agent` volume keeps
+can tail, the Docker socket gives it other containers' logs and CPU and memory, `/host/proc` the
+host's own (without it the agent reports its container's view), the `logpipe-agent` volume keeps
 offsets and the send buffer, and `conf.d` keeps the sources you add with `track`.
 
 The agent appears on the **Agents** page as soon as it connects. Add sources there (pushed to the
@@ -109,6 +111,7 @@ tags: [env:prod, site:hanoi]    # added to every event
 run_path: /var/lib/logpipe-agent  # offsets + send buffer (default: <config dir>/run)
 buffer_mb: 100                  # disk buffer while the server is down; oldest batches dropped first
 remote_config: true             # let the UI push sources into conf.d/remote.yaml (default true)
+metrics: true                   # send host and container CPU, memory, network, disk every 10 s (default true)
 auto_multi_line_detection: false  # default for sources without a multi_line rule
 ```
 
