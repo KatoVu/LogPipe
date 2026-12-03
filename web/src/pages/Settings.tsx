@@ -105,7 +105,7 @@ function BaroSettings({ s }: { s: ServerSettings }) {
           {field("baro_sensitivity", "Sensitivity (robust z)", "How far a watched series must typically sit from its normal, in interquartile ranges, to open a change. Lower finds more, and more false alarms; at 5 it reported 92% of RCAEval's Online Boutique faults, a median 2½ minutes in.", { min: 1, max: 1000, step: "any" })}
           {field("baro_min_minutes", "Must last (minutes)", "A change shorter than this is a blip, not an incident.", { min: 0.5, max: 60, step: "any" })}
           {field("baro_window_minutes", "History read (minutes)", "How much history each check reads: the normal a change is compared with. At least five minutes of it come before any change.", { min: 10, max: 1440, step: 1 })}
-          {field("baro_resolve_minutes", "Resolve after (minutes)", "A change closes once its series have been back near normal this long.", { min: 1, max: 1440, step: "any" })}
+          {field("baro_resolve_minutes", "Resolve after (minutes)", "A change closes once its series have stopped moving this long: as back to normal, or as settled at a new level.", { min: 1, max: 1440, step: "any" })}
           {field("baro_hazard", "Expected steps between changes", "The change point detector's prior (BARO's hazard, 50). Higher makes it slower to believe in a change.", { min: 2, max: 100000, step: 1 })}
         </div>
         <div className="row">

@@ -25,9 +25,9 @@ Variants:
   when the anomaly began (BARO's first change point), and the RobustScorer splits there.
 * ``baro-online``: the server's :class:`~logpipe.server.baro.MetricWatch` replayed with its
   default settings, every 30 s on the data so far (rows averaged every ``ONLINE_STEP`` seconds).
-  The case's ranking is the causes of the warning a user would open for the fault (still open at
-  the injection, or opened after it) once the case's data is all in; ``baro-online-first`` is
-  the same warning's causes when it opened. Warnings opened before the injection are false
+  The case's ranking is the causes of the warning a user would open for the fault (the first
+  opened after the injection, else one still open at it) once the case's data is all in;
+  ``baro-online-first`` is the same warning's causes when it opened. Warnings opened before the injection are false
   alarms. A case with no such warning has no ranking: the server would have said nothing.
 * ``mmbaro``: multi-source BARO (RE2/RE3): metrics every 15 s, log-template counts (``logts``)
   and trace error and latency series, all ranked together.
@@ -156,8 +156,8 @@ def rank_case(case: Path, variant: str, sensitivity: float | None = None) -> tup
     if variant == "mmbaro":
         return mm_rank(case, names, times, values, inject), info
     if variant == "baro-online":
-        alert, found, final, early = online(names, times, values, inject, sensitivity)
-        info["false_alarms"] = early
+        alert, found, final, early, more = online(names, times, values, inject, sensitivity)
+        info["false_alarms"], info["more_alarms"] = early, more
         if found is None:
             info["missed"] = True
             return [], info
@@ -205,9 +205,10 @@ def online(names: list[str], times, values, inject: float, sensitivity: float | 
     """The server's own watcher on a case: every series into a :class:`MetricStore` (one mean
     per ``ONLINE_STEP``), and :class:`MetricWatch` checking every 30 s with the server's default
     settings, opening, following and resolving its warnings. The case's answer is the warning a
-    user would open for the fault: the first one still open at the injection or opened after it.
-    Returns (when it opened, its causes then, its causes at the end, how many warnings opened
-    before the injection), or Nones when there is none."""
+    user would open for the fault: the first one opened after the injection, else one still open
+    at it. Returns (when it opened, its causes then, its causes at the end, how many warnings
+    opened before the injection, how many more opened after the first one after it), or Nones
+    when there is none."""
     from ..server.baro import MetricStore, MetricWatch, Params
     from ..server.control import ControlStore
     from ..settings import RuntimeSettings
@@ -232,7 +233,7 @@ def online(names: list[str], times, values, inject: float, sensitivity: float | 
             if not math.isnan(v)
         ]
     )
-    params = Params.of(RuntimeSettings())
+    params = Params.of(RuntimeSettings.model_validate({}))
     if sensitivity is not None:
         params = replace(params, sensitivity=sensitivity)
     control = ControlStore()
@@ -243,16 +244,14 @@ def online(names: list[str], times, values, inject: float, sensitivity: float | 
         watch.check(server, params, now)
         for doc in control.all("warning"):
             opened.setdefault(doc["id"], (now, doc))
-    covering = [
-        (at, first, control.get("warning", wid))
-        for wid, (at, first) in opened.items()
-        if at >= inject or _ended(control.get("warning", wid)) >= inject
-    ]
-    early = sum(at < inject for at, _ in opened.values())
+    found = [(at, first, control.get("warning", wid)) for wid, (at, first) in opened.items()]
+    late = [c for c in found if c[0] >= inject]
+    covering = late or [c for c in found if _ended(c[2]) >= inject]
+    early = len(found) - len(late)
     if not covering:
-        return None, None, None, early
+        return None, None, None, early, 0
     at, first, final = min(covering, key=lambda c: c[0])
-    return at, first, final, early
+    return at, first, final, early, max(len(late) - 1, 0)
 
 
 def _ended(doc: dict | None) -> float:
@@ -321,7 +320,14 @@ def run(
         if "detected_offset_s" in info:
             offsets.append(info["detected_offset_s"])
             pred["detected_offset_s"] = info["detected_offset_s"]
-        for key in ("alert_offset_s", "change_offset_s", "missed", "trigger", "false_alarms"):
+        for key in (
+            "alert_offset_s",
+            "change_offset_s",
+            "missed",
+            "trigger",
+            "false_alarms",
+            "more_alarms",
+        ):
             if key in info:
                 pred[key] = info[key]
         if "first_ranks" in info:
@@ -337,12 +343,14 @@ def run(
         preds = [json.loads(line) for line in lines]
         alerts = [p["alert_offset_s"] for p in preds if "alert_offset_s" in p]
         early = sum(p.get("false_alarms", 0) > 0 for p in preds)
+        more = sum(p.get("more_alarms", 0) > 0 for p in preds)
         late = [a for a in alerts if a >= 0]
         note = (
             f", alerted {len(late)}/{len(preds)} after the injection"
             f" (median {np.median(late) if late else float('nan'):.0f} s later),"
             f" {len(alerts) - len(late)} still open from before it,"
-            f" {early} case(s) with a false alarm before it"
+            f" {early} case(s) with a false alarm before it,"
+            f" {more} with more than one warning after it"
         )
         (out / f"preds.{dataset}.baro-online-first.jsonl").parent.mkdir(parents=True, exist_ok=True)
         (out / f"preds.{dataset}.baro-online-first.jsonl").write_text(

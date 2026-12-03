@@ -94,14 +94,18 @@ side are dropped. The services, in the order of their best series, are the answe
 
 `MetricWatch` runs in the housekeeping loop every `LOGPIPE_METRICS_CHECK_SECONDS` (30):
 
-1. With no open metrics warning, read the last `baro_window_minutes` (60) after the last reported
-   change and look for a new one. Found: open a warning of kind `metrics`, titled with what
-   rose and the most likely cause (*"postgres latency, shop-api latency rose; most likely cause:
-   postgres (latency)"*).
-2. While one is open, re-rank from its change point as more data arrives (the causes sharpen over its first 10
-   minutes),
-   and resolve it once the watched series have been back under half the sensitivity for
-   `baro_resolve_minutes` (5).
+1. Follow every open metrics warning: re-rank from its change point as more data arrives (the
+   causes sharpen over its first 10 minutes), and resolve it once the series it reported have
+   stopped moving (under half the sensitivity next to the rest of the window) for
+   `baro_resolve_minutes` (5). It resolves as *metrics back to normal* when they are also back
+   near their level in the 10 minutes before the change, else as *metrics settled at a new
+   level*.
+2. Look for a new change in the last `baro_window_minutes` (60), after the last reported one,
+   leaving out the series the open warnings report (they are still ranked). Found: open a
+   warning of kind `metrics`, titled with what rose and the most likely cause (*"postgres
+   latency, shop-api latency rose; most likely cause: postgres (latency)"*). So a second incident
+   while a warning is open gets its own warning, while the first incident spreading to the
+   series it already reports does not open another.
 
 Dismissing it on the page resolves it too; the same change is not reported again.
 

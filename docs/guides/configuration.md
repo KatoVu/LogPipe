@@ -106,7 +106,7 @@ prefix, read once through `get_settings()`. `.env` is loaded by `make` (and `uv 
 | `baro_sensitivity`: robust z a watched series must typically move by | 5 | 1–1000 |
 | `baro_min_minutes`: how long a change must last | 2 | 0.5–60 |
 | `baro_window_minutes`: history each check reads | 60 | 10–1440 |
-| `baro_resolve_minutes`: back to normal this long resolves it | 5 | 1–1440 |
+| `baro_resolve_minutes`: its series steady this long resolves it | 5 | 1–1440 |
 | `baro_hazard`: BOCPD's expected steps between changes | 50 | 2–100,000 |
 
 ## What stays a constant

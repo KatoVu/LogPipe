@@ -164,7 +164,7 @@ export function FindingView({ f, change }: { f: MetricFinding; change?: MetricCh
         </div>
         <div className="row">
           {change?.status === "open" && <button className="btn small" disabled={resolve.isPending} onClick={() => resolve.mutate()}
-            title="Close it now; it also closes by itself once the metrics are back to normal">Dismiss</button>}
+            title="Close it now; it also closes by itself once its metrics stop moving">Dismiss</button>}
           <button className="btn small primary" disabled={ask.isPending}
             onClick={() => ask.mutate(undefined, { onSuccess: (p) => go(`/query?plan=${p.id}`) })}
             title="Ask reads the logs around this time; the services BARO ranked are in the question">Investigate the logs</button>
@@ -196,7 +196,9 @@ function ChangeRow({ c, open, onOpen }: { c: MetricChange; open: boolean; onOpen
   return (
     <li className={`change-row ${open ? "on" : ""}`}>
       <button type="button" onClick={onOpen} aria-expanded={open}>
-        <span className={`badge ${c.status === "open" ? "bad" : "good"}`}>{c.status === "open" ? "Open" : "Resolved"}</span>
+        {c.status === "open" ? <span className="badge bad">Open</span>
+          : c.resolution?.includes("new level") ? <span className="badge warn" title="Stopped changing, but not back where it was before">New level</span>
+          : <span className="badge good" title={c.resolution}>Resolved</span>}
         <span className="grow ellipsis">{c.title}</span>
         <span className="muted small nowrap">{time(c.change_at)}{c.resolved_at && <> · closed <TimeAgo iso={c.resolved_at} /></>}</span>
       </button>

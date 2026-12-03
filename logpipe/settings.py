@@ -304,7 +304,7 @@ class RuntimeSettings(BaseModel):
     baro_window_minutes: float = Field(60, ge=10, le=24 * 60)  # history BOCPD and the scorer read
     baro_sensitivity: float = Field(5, ge=1, le=1000)  # robust z a watched series must move by
     baro_min_minutes: float = Field(2, ge=0.5, le=60)  # how long a change must last to alert
-    baro_resolve_minutes: float = Field(5, ge=1, le=24 * 60)  # back to normal this long: resolved
+    baro_resolve_minutes: float = Field(5, ge=1, le=24 * 60)  # steady this long: resolved
     baro_hazard: float = Field(50, ge=2, le=100_000)  # BOCPD: expected steps between changes
     calibrated: bool = False
     calibrated_at: str | None = None

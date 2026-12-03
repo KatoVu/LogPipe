@@ -14,7 +14,10 @@ proposes change points; one whose watched series typically moved ``baro_sensitiv
 more and has held ``baro_min_minutes`` becomes a ``metrics`` warning. BARO's RobustScorer then
 ranks every series by how far it rose past its own normal range, and the ranking names the likely
 root-cause service. While the warning is open the ranking follows the anomaly as it grows; it
-resolves once the watched series have been back near normal for ``baro_resolve_minutes``.
+resolves once the series it reported have stopped moving for ``baro_resolve_minutes``, as "back to
+normal" when they are near where they were before the change, else as "settled at a new level".
+The watcher keeps looking while warnings are open, leaving out the series they already report, so
+a second incident gets its own warning.
 """
 
 from __future__ import annotations
@@ -359,10 +362,12 @@ def analyze(
     p: Params,
     at: float | None = None,
     after: float | None = None,
+    skip: set[str] | None = None,
 ) -> dict | None:
     """BARO over ``start``..``end``: the change (found by BOCPD, or ``at`` when given) and the
     ranked series. None when there's too little data or, without ``at``, no change at or above
-    the sensitivity (starting no earlier than ``after``)."""
+    the sensitivity (starting after ``after``, and moving series other than ``skip``; skipped
+    series are still ranked)."""
     step = store.step
     series, times, raw = store.window(start, end)
     if not series:
@@ -388,19 +393,25 @@ def analyze(
         signals = sorted(((int(j), float(z[j])) for j in cols), key=lambda c: -c[1])[:SIGNALS]
         strength = max((v for _, v in signals), default=0.0)
     else:
-        after_row = int(np.searchsorted(times, after)) if after is not None else 0
+        after_row = int(np.searchsorted(times, after, side="right")) if after is not None else 0
+        cols = np.flatnonzero([s.id not in (skip or ()) for s in series])
+        if len(cols) == 0:
+            return None
+        # every latency and error series skipped: the rest still need the resource margin
+        margin = baro.RESOURCE_FACTOR if watch.any() and not watch[cols].any() else 1.0
         found = baro.watch(
-            x,
-            watch,
+            x[:, cols],
+            watch[cols],
             hazard=p.hazard,
             min_before=max(2 * min_after, int(BASELINE_SECONDS // step)),
             min_after=min_after,
             after=after_row,
-            sensitivity=p.sensitivity,
+            sensitivity=p.sensitivity * margin,
         )
         if found is None:
             return None
-        split, signals, strength = found.split, list(found.signals[:SIGNALS]), found.strength
+        split, strength = found.split, found.strength
+        signals = [(int(cols[j]), v) for j, v in found.signals[:SIGNALS]]
     causes = explain(series, x, split, int(RANK_SECONDS // step))
     return {
         "trigger": found.kind if found else ("sli" if watch.any() else "resource"),
@@ -413,6 +424,24 @@ def analyze(
         "window": {"start": iso(times[0]), "end": iso(times[-1]), "step": step},
         "series": len(series),
     }
+
+
+def moved(store: MetricStore, ids: list[str], normal: tuple[float, float], recent: float, now):
+    """How far the ``ids`` series typically sat from ``recent`` to ``now``, next to where they were
+    over the ``normal`` (start, end) span: the largest robust z, latency and errors counting only a
+    rise. Infinite when there is no data to tell."""
+    series, times, raw = store.window(normal[0], now, ids)
+    if not series:
+        return math.inf
+    x = baro.fill(raw)
+    end, cut = np.searchsorted(times, [normal[1], recent])
+    if end < 2 or cut >= len(x):
+        return math.inf
+    up = np.array([s.indicator in baro.SLI for s in series])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        z = baro.shift(x[:end], x[cut:], up)
+    return float(np.nanmax(z)) if np.isfinite(z).any() else math.inf
 
 
 def describe(found: dict) -> tuple[str, str]:
@@ -448,10 +477,9 @@ class MetricWatch:
         self.last_error: str | None = None
         self._lock = threading.Lock()
 
-    def _open(self) -> dict | None:
-        docs = [w for w in self.control.all("warning") if w["kind"] == "metrics"]
-        open_ = [w for w in docs if w["status"] == "open"]
-        return max(open_, key=lambda w: w["change_at"]) if open_ else None
+    def _open(self) -> list[dict]:
+        docs = self.control.all("warning")
+        return [w for w in docs if w["kind"] == "metrics" and w["status"] == "open"]
 
     def _after(self) -> float | None:
         """Changes before this were reported already (or dismissed): only later ones count."""
@@ -474,19 +502,24 @@ class MetricWatch:
         self.check(server, Params.of(server.settings), now)
 
     def check(self, server, p: Params, now: float) -> dict | None:
-        """One look: follow the open change, or look for a new one. Returns the warning touched."""
+        """One look: follow every open change, then look for a new one in the series they don't
+        report. Returns the warning opened, else the last one followed."""
         with self._lock:
             self.last_check = iso(now)
             try:
-                doc = self._open()
-                return self._follow(doc, p, now) if doc else self._look(server, p, now)
+                touched = None
+                for doc in self._open():
+                    touched = self._follow(doc, p, now) or touched
+                skip = {s["id"] for d in self._open() for s in d.get("signals") or ()}
+                return self._look(server, p, now, skip) or touched
             except Exception as error:  # a bad series must not stop the housekeeping loop
                 self.last_error = str(error)
                 LOGGER.exception("metrics check failed")
                 return None
 
-    def _look(self, server, p: Params, now: float) -> dict | None:
-        found = analyze(self.store, now - p.window_minutes * 60, now, p, after=self._after())
+    def _look(self, server, p: Params, now: float, skip: set[str]) -> dict | None:
+        start = now - p.window_minutes * 60
+        found = analyze(self.store, start, now, p, after=self._after(), skip=skip)
         if found is None:
             return None
         title, detail = describe(found)
@@ -502,16 +535,17 @@ class MetricWatch:
         )
 
     def _follow(self, doc: dict, p: Params, now: float) -> dict | None:
-        """Re-rank with the anomaly so far (capped at a window), and resolve once it's over."""
+        """Re-rank with the anomaly so far (capped at a window), and resolve once the series it
+        reported have stopped moving."""
         at = epoch(doc["change_at"])
         end = min(now, at + p.window_minutes * 60)
         found = analyze(self.store, at - p.window_minutes * 60, end, p, at=at)
         if found is None:
             return None
-        recent = analyze(
-            self.store, at - p.window_minutes * 60, now, p, at=max(at, now - p.min_minutes * 60)
-        )
-        calm = recent is not None and recent["strength"] < p.sensitivity / 2
+        ids = [s["id"] for s in doc.get("signals") or found["signals"]]
+        recent = max(at, now - p.min_minutes * 60)
+        calm = moved(self.store, ids, (at - p.window_minutes * 60, recent), recent, now)
+        calm = calm < p.sensitivity / 2
         quiet = doc.get("quiet_since") if calm else None
         if calm and quiet is None:
             quiet = iso(now)
@@ -522,9 +556,12 @@ class MetricWatch:
         title, detail = describe(found | {"signals": doc.get("signals") or found["signals"]})
         fields |= {"title": title, "detail": detail}
         if quiet and now - epoch(quiet) >= p.resolve_minutes * 60:
+            back = moved(self.store, ids, (at - RANK_SECONDS, at), recent, now) < p.sensitivity / 2
             fields |= {
                 "status": "resolved",
-                "resolution": "metrics back to normal",
+                "resolution": "metrics back to normal"
+                if back
+                else "metrics settled at a new level",
                 "resolved_at": iso(now),
             }
         return self.control.update("warning", doc["id"], **fields)

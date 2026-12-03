@@ -292,8 +292,39 @@ def test_watch_opens_follows_and_resolves_a_warning():
     watch.check(server, Params(), NOW + 78 * 60)
     doc = watch.check(server, Params(), feed_more)
     assert doc is not None and doc["status"] == "resolved"
+    assert doc["resolution"] == "metrics back to normal"
     # the same change isn't reported again
     assert watch.check(server, Params(), feed_more + 30) is None
+
+
+def test_a_second_incident_while_a_warning_is_open_gets_its_own_warning():
+    control = ControlStore()
+    store = MetricStore(step=10, keep_hours=3, control=control)
+    rng = np.random.default_rng(0)
+    faults = {"frontend": (30, 40), "cart": (36, 10_000)}  # a frontend blip, then cart breaks
+    store.add(
+        [
+            {
+                "ts": NOW + i * 10,
+                "service": svc,
+                "host": "h",
+                "name": "http.server.duration",
+                "unit": "ms",
+                "kind": "gauge",
+                "value": float(rng.normal(100, 6) + (70 if a * 6 <= i < b * 6 else 0)),
+                "count": None,
+            }
+            for i in range(70 * 6)
+            for svc, (a, b) in (faults | {"email": (0, 0)}).items()
+        ]
+    )
+    server, watch = FakeServer(control), MetricWatch(store, control, check_seconds=30)
+    for k in range(40, 140):
+        watch.check(server, Params(), NOW + k * 30)
+    blip, cart = sorted(control.all("warning"), key=lambda w: w["change_at"])
+    assert blip["services"][0] == "frontend" and blip["resolution"] == "metrics back to normal"
+    assert cart["services"][0] == "cart" and cart["change_at"] > blip["change_at"]
+    assert cart["resolution"] == "metrics settled at a new level"  # cart never recovered
 
 
 def test_metrics_api(env):  # noqa: F811

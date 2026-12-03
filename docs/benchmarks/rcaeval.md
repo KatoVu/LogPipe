@@ -129,7 +129,7 @@ The variants:
 | `baro-median` | the injection time | median robust z after it |
 | **`baro-q70`** | the injection time | **70th percentile** of the robust z after it (logpipe's default) |
 | `baro-detect` | BOCPD on latency/error, as BARO's paper | max |
-| `baro-online` | the **server's own watcher** (`MetricWatch`, default settings) checking every 30 s, opening, following and resolving warnings; scored on the causes of the warning open at or opened after the injection, once the case's data is in | q70 |
+| `baro-online` | the **server's own watcher** (`MetricWatch`, default settings) checking every 30 s, opening, following and resolving warnings; scored on the causes of the first warning opened after the injection (else one still open at it), once the case's data is in | q70 |
 | `baro-online-first` | the same warning's causes when it opened | q70 |
 | `mmbaro` | multi-source BARO on metrics + log and trace time series (RE2/RE3) | max |
 
