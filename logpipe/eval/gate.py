@@ -57,7 +57,8 @@ def collect(out_dir: Path) -> dict:
 
     parsing = _load(out_dir / "parsing.json")
     if parsing:
-        rows = [r for r in parsing if r.get("GA") is not None]
+        # parsing.json ends with a "MacroAvg" row: count and average the systems only
+        rows = [r for r in parsing if r.get("GA") is not None and r.get("system") != "MacroAvg"]
         result["parsing"] = {
             "systems": len(rows),
             "mean_GA": round(statistics.mean(float(r["GA"]) for r in rows), 4),

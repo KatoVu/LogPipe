@@ -3,6 +3,25 @@
 logpipe is MIT-licensed (see `LICENSE`). It includes or adapts code from the projects below,
 and uses the models and datasets listed at the end.
 
+## Origin: Log_parser
+
+- Project: https://github.com/Niang931/Log_parser
+- This repository began as a fork of it in April 2026. Its first commits (a Drain-based parser
+  and a PostgreSQL docker setup) are by Niang931 and later contributors. Both repositories carry
+  the same MIT licence ("Copyright (c) 2026 The logpipe contributors", see `LICENSE`).
+
+## BARO
+
+- Project: https://github.com/phamquiluan/baro (MIT); the reference used for parity is the
+  `baro` function in RCAEval (`RCAEval/e2e/baro.py`)
+- Paper: Luan Pham, Huong Ha, Hongyu Zhang. *BARO: Robust Root Cause Analysis for Microservices
+  via Multivariate Bayesian Online Change Point Detection.* Proc. ACM Softw. Eng. 1 (FSE), 2024.
+  https://doi.org/10.1145/3660805
+- Used in: `logpipe/anomaly/baro.py` and `logpipe/server/baro.py`, reimplemented (log-space BOCPD
+  and rank-one updates; see the module docstring). Its RobustScorer ranking reproduces the
+  reference's top five on all 735 RCAEval cases. logpipe adds the 70th-percentile score and the
+  online watcher.
+
 ## LogBERT
 
 - Project: https://github.com/HelenGuohx/logbert (commit `a845e61`)

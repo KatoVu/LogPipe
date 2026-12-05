@@ -248,4 +248,6 @@ on-call already looks.
 - **Drain**: He, Zhu, Zheng & Lyu, *Drain: An Online Log Parsing Approach with Fixed Depth Tree*, ICWS 2017
 - **Loghub**: Zhu, He, He, Liu & Lyu, *Loghub: A Large Collection of System Log Datasets for AI-driven Log Analytics*, ISSRE 2023 · [data](https://github.com/logpai/loghub)
 - **RCAEval**: Pham, Zhang, Ha, Salim & Zhang, *RCAEval: A Benchmark for Root Cause Analysis of Microservice Systems with Telemetry Data*, WWW 2025 Companion · [doi](https://doi.org/10.1145/3701716.3715290) · [code](https://github.com/phamquiluan/RCAEval) (MIT)
+- **BARO**: Pham, Ha & Zhang, *BARO: Robust Root Cause Analysis for Microservices via Multivariate Bayesian Online Change Point Detection*, FSE 2024 · [doi](https://doi.org/10.1145/3660805) · [code](https://github.com/phamquiluan/baro) (MIT, reimplemented in `logpipe/anomaly/baro.py`)
+- **Log_parser**: this repository began as a fork of [Niang931/Log_parser](https://github.com/Niang931/Log_parser) (MIT)
 - **all-MiniLM-L6-v2**: sentence-transformers text model behind Ask's template search (Apache-2.0)
