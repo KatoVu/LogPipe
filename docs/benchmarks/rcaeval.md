@@ -236,7 +236,7 @@ A warning opens a median 143 s after the injection (171 s on RE3-TT): the change
 
 1. **BARO as published is reproduced exactly**: the same top five as RCAEval's code on all 735
    cases. RE2-TT is the one suite with results in the RCAEval paper (its Table 6): BARO's 0.67
-   there is ours too. The best of its eleven baselines is multi-source BARO at 0.69. q70 gets
+   there is ours too. The best of its eight methods is multi-source BARO at 0.69. q70 gets
    0.79 from metrics alone.
 2. **The scorer is the change that matters.** BARO's max picks the series with the single
    biggest spike after the change. On RE2 that's almost always `redis_diskio` (77 of 90 OB
