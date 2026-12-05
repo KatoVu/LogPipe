@@ -9,7 +9,7 @@ uv run logpipe start      # or `make start`
 It asks what to run (your own logs, or the server for agents), which queue, which store, who
 names keys and confirms re-associations, and the few settings that matter. Then it prints the
 equivalent commands and runs them. Pressing Enter on a first run takes the defaults: **Kafka**
-and **MongoDB** (both started in Docker for you) and **Gemini**, signed out, driven in Chromium
+and **ClickHouse** (both started in Docker for you) and **Gemini**, signed out, driven in Chromium
 (`chromium` must be on your `PATH`). Offline rules and a [hosted API](llm.md) are the other LLM
 choices. Answers are saved in `.logpipe/start.json` and become next time's defaults.
 
@@ -28,7 +28,7 @@ calibrate and train, explore, a payment-gateway outage that LogBERT flags, and a
 whose templates are drafted for review automatically. Each act waits for you to do it in the
 UI; Enter lets it do the act instead. Files go to `artifacts/showcase/`.
 
-Each run starts fresh: before starting Kafka, MongoDB or ClickHouse, the showcase stops them and
+Each run starts fresh: before starting Kafka or ClickHouse, the showcase stops them and
 deletes their Docker volumes. Anything a `logpipe start` server stored in those services is gone
 afterwards. `--no-ask` uses the memory store and queue, so it touches no volumes.
 
@@ -44,7 +44,7 @@ Only want the server, from the shipped image or from source? See [Set up the ser
 
 The `platform` profile runs ClickHouse, the server, a log generator and an agent. Follow the
 setup guide in the UI: API key → install agents → track files → sample size → streams → review
-templates → train. `--profile platform-mongo` runs the same on MongoDB.
+templates → train.
 
 Without Docker:
 

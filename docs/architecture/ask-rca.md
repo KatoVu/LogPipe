@@ -44,7 +44,7 @@ flowchart TD
 - **Read-only at three layers**: specs compile through the store adapter's builder (never raw
   LLM SQL); the SQL guard (`enrich/sql_guard.py`) blocks writes and ClickHouse table functions
   (`url`, `file`, `remote`, `s3` …); and the reads run as a read-only database user
-  (`CLICKHOUSE_READONLY_USER`, `MONGO_READONLY_URI`, SQLite `query_only` on a copy).
+  (`CLICKHOUSE_READONLY_USER`, SQLite `query_only` on a copy).
 - **Citations are checked.** Every timeline entry and hypothesis must cite refs that exist in
   the bundle (`L3` a line, `T12` a template, `H1` a value hint, `S1` a rate); anything else is
   dropped. With nothing left, the answer is "insufficient evidence".

@@ -12,8 +12,7 @@ reasoning; logpipe supplies data, a narrow set of *proposal* writes, and its own
    claude mcp add --transport http logpipe https://<your-server>/mcp \
      --header "Authorization: Bearer lp_..."
    ```
-3. Serve `/mcp` over HTTPS only. On MongoDB, set `MONGO_READONLY_URI` so `run_query` runs as a
-   read-only user.
+3. Serve `/mcp` over HTTPS only.
 
 ## How a tool call is enforced
 

@@ -3,7 +3,7 @@ service's metric points at the cause.
 
 :class:`MetricStore` keeps every series (service, metric, host) as means per ``step`` seconds in a
 fixed ring of the last ``keep`` hours, so writes cost O(1) and memory is bounded. Closed buckets
-also go to the store's ``service_metrics`` table (ClickHouse, MongoDB, or through the dataplane),
+also go to the store's ``service_metrics`` table (ClickHouse, or through the dataplane),
 which charts longer ranges and refills the ring after a restart. Counters become rates and
 histograms means; bytes become MB, seconds of latency ms, ratios and CPU seconds per second %, so
 a robust score compares like with like.

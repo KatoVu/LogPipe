@@ -59,7 +59,7 @@ sequenceDiagram
 
 The ReplacingMergeTree trick ties it together. A PENDING row and its later FINAL back-fill have
 the same `log_id` and sort key, and the back-fill carries a higher `version`, so reading with
-`FINAL` (ClickHouse) or "latest version per `log_id`" (memory, Mongo) always sees the best parse.
+`FINAL` (ClickHouse) or "latest version per `log_id`" (memory) always sees the best parse.
 That is also why a redelivered Kafka batch changes nothing.
 
 ## Process layouts

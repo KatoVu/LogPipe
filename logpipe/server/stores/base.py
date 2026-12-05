@@ -1,6 +1,6 @@
 """What every log store adapter offers the server: UI reads (the Log Explorer, facets, the
 learning jobs) and a query compiler (the Query page's builder and Ask's reads). One adapter per
-backend: ``memory`` (rows in Python, queries on a SQLite copy), ``clickhouse`` and ``mongodb``.
+backend: ``memory`` (rows in Python, queries on a SQLite copy) and ``clickhouse``.
 
 Everything here is shared: how a line's level is read, the builder's vocabulary, and how rows
 and alerts are turned into JSON.
@@ -21,8 +21,8 @@ FACETS = ("level", "service", "host", "source", "status")
 LEVELS = ("error", "warn", "info", "debug")
 HEAD = 120  # explicit level words are looked for in the line's first characters only
 
-# (level, regex, head only). Written in the regex subset Python, ClickHouse (RE2) and MongoDB
-# (PCRE) share, so facet counts in the store and rows read in Python always agree. First match
+# (level, regex, head only). Written in the regex subset Python and ClickHouse (RE2) share,
+# so facet counts in the store and rows read in Python always agree. First match
 # wins: a declared level beats heuristics, the way Datadog's status remapper works.
 LEVEL_RULES = (
     ("error", r"\b(FATAL|CRIT|CRITICAL|ERROR|ERR|SEVERE|EMERG|PANIC)\b", True),
@@ -195,7 +195,7 @@ class Compiler(ABC):
     """Turns a request into the exact query text that will run (shown to a person first), for
     one backend. Field names are checked and values quoted here, so a spec can't inject."""
 
-    engine: str  # sqlite | clickhouse | mongodb
+    engine: str  # sqlite | clickhouse
     table: str
 
     @abstractmethod

@@ -509,8 +509,7 @@ def create_app(server: Server, info: dict | None = None) -> FastAPI:
     @app.post("/api/query")
     def query(body: Annotated[dict, Body()]) -> dict:
         sql = str(body.get("sql", ""))
-        if engine != "mongodb":
-            validate_sql(sql, engine)
+        validate_sql(sql, engine)
         return server.reads.query(sql)
 
     def query_schema() -> dict:
@@ -525,8 +524,7 @@ def create_app(server: Server, info: dict | None = None) -> FastAPI:
     @app.post("/api/query/build")
     def build_query(body: Annotated[dict, Body()]) -> dict:
         sql = compiler.build(body)
-        if engine != "mongodb":
-            validate_sql(sql, engine)
+        validate_sql(sql, engine)
         return {"sql": sql, "result": server.reads.query(sql)}
 
     # Ask: question -> plan of read-only queries -> approval -> answer (logpipe.ask)
@@ -1039,8 +1037,8 @@ def create_app(server: Server, info: dict | None = None) -> FastAPI:
     def bench_start(body: Annotated[dict | None, Body()] = None) -> dict:
         body = body or {}
         store = str(body.get("store") or "memory")
-        if store not in ("memory", "clickhouse", "mongodb"):
-            raise ValueError("store is memory, clickhouse or mongodb")
+        if store not in ("memory", "clickhouse"):
+            raise ValueError("store is memory or clickhouse")
         if store != "memory" and engine != store:
             raise ValueError(f"this server has no {store} to benchmark against")
         return server.enqueue(

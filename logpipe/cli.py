@@ -428,9 +428,7 @@ def main(argv: list[str] | None = None) -> None:
     run = sub.add_parser("run", help="full pipeline: parse, store, enrich, detect")
     run.add_argument("--logs", type=Path, default=settings.app.logs_path)
     run.add_argument("--registry", type=Path, default=settings.app.registry_path)
-    run.add_argument(
-        "--store", choices=["memory", "clickhouse", "mongodb"], default=settings.app.store
-    )
+    run.add_argument("--store", choices=["memory", "clickhouse"], default=settings.app.store)
     run.add_argument(
         "--queue",
         choices=["memory", "kafka"],
@@ -453,9 +451,7 @@ def main(argv: list[str] | None = None) -> None:
 
     wk = sub.add_parser("worker", help="learning worker: consume the Kafka unresolved queue")
     wk.add_argument("--registry", type=Path, default=settings.app.registry_path)
-    wk.add_argument(
-        "--store", choices=["memory", "clickhouse", "mongodb"], default=settings.app.store
-    )
+    wk.add_argument("--store", choices=["memory", "clickhouse"], default=settings.app.store)
     wk.add_argument("--llm", default=settings.llm.llm_backend)
     wk.add_argument("--batch", type=int, default=10_000, help="rows per cycle")
     wk.add_argument("--poll", type=float, default=1.0, help="seconds to wait for a batch")
@@ -502,7 +498,7 @@ def main(argv: list[str] | None = None) -> None:
     )
     sv.add_argument(
         "--store",
-        choices=["memory", "clickhouse", "mongodb", "remote"],
+        choices=["memory", "clickhouse", "remote"],
         default=settings.app.store,
         help="remote: the rows live on the client's `logpipe dataplane`, which connects in",
     )
@@ -531,7 +527,7 @@ def main(argv: list[str] | None = None) -> None:
     )
     dp.add_argument(
         "--store",
-        choices=["memory", "clickhouse", "mongodb"],
+        choices=["memory", "clickhouse"],
         default=settings.app.store if settings.app.store != "remote" else "clickhouse",
     )
     dp.set_defaults(func=_dataplane)
@@ -616,7 +612,7 @@ def main(argv: list[str] | None = None) -> None:
     )
     bn.add_argument(
         "--store",
-        choices=["memory", "clickhouse", "mongodb"],
+        choices=["memory", "clickhouse"],
         default="memory",
         help="clickhouse uses a throwaway database, dropped afterwards",
     )

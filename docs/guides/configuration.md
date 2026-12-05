@@ -15,7 +15,7 @@ prefix, read once through `get_settings()`. `.env` is loaded by `make` (and `uv 
     | `LOGS_PATH` | `logs` | batch input directory |
     | `REGISTRY_PATH` | `artifacts/registry.json` | |
     | `MODEL_PATH` | `artifacts/logbert` | batch LogBERT model |
-    | `STORE` | `memory` | `memory` · `clickhouse` · `mongodb` |
+    | `STORE` | `memory` | `memory` · `clickhouse` |
     | `QUEUE` | `memory` | `memory` · `kafka` |
     | `LLM_BACKEND` | `offline` | `offline` · `hf` · `llm:<provider>[:<model>]` ([Set up an LLM](../getting-started/llm.md)) |
     | `HF_BASE` / `HF_ADAPTER` | DeepSeek-R1-Distill-Llama-8B / `MThien213/deepparse-iot-r1-8b` | `hf` backend |
@@ -25,7 +25,6 @@ prefix, read once through `get_settings()`. `.env` is loaded by `make` (and `uv 
     | Prefix | Fields (defaults) |
     |---|---|
     | `CLICKHOUSE_` | `HOST` 127.0.0.1, `PORT` 8123, `USER` default, `PASSWORD`, `DB` default, `READONLY_USER`, `READONLY_PASSWORD` |
-    | `MONGO_` | `URI` mongodb://127.0.0.1:27017, `DB` logpipe, `READONLY_URI` |
     | `KAFKA_` | `BOOTSTRAP` 127.0.0.1:9092, `TOPIC` logpipe.unresolved, `GROUP` logpipe-workers, `DLQ_TOPIC` (`<topic>.dlq`), `KEY_BY` shape \| device |
 
 === "Server (`LOGPIPE_`)"
@@ -111,5 +110,4 @@ prefix, read once through `get_settings()`. `.env` is loaded by `make` (and `uv 
 
 ## What stays a constant
 
-Regex tables (level rules, the shutdown pattern), prompts, column maps and the allowed Mongo
-stages are part of the code's contract, not settings. Change them in code, with a test.
+Regex tables (level rules, the shutdown pattern), prompts and column maps are part of the code's contract, not settings. Change them in code, with a test.

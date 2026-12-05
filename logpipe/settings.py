@@ -34,7 +34,7 @@ class AppSettings(BaseSettings):
     logs_path: Path = Path("logs")
     registry_path: Path = Path("artifacts/registry.json")
     model_path: Path = Path("artifacts/logbert")
-    store: Literal["memory", "clickhouse", "mongodb", "remote"] = "memory"
+    store: Literal["memory", "clickhouse", "remote"] = "memory"
     queue: Literal["memory", "kafka"] = "memory"
 
 
@@ -61,13 +61,6 @@ class ClickHouseSettings(BaseSettings):
     # Free-form and Ask queries run as this user when set (docker/clickhouse-init.sh creates it).
     readonly_user: str | None = None
     readonly_password: str = ""
-
-
-class MongoSettings(BaseSettings):
-    model_config = _env("MONGO_")
-    uri: str = "mongodb://127.0.0.1:27017"
-    db: str = "logpipe"
-    readonly_uri: str | None = None  # free-form pipelines run with this connection when set
 
 
 class GraphSettings(BaseSettings):
@@ -251,7 +244,7 @@ class DatadogSettings(BaseSettings):
     dogstatsd_port: int = 8125
     log_file: Path = Path(".logpipe/dd-logs.jsonl")
     llmobs_ml_app: str = "logpipe"
-    apm: bool = False  # APM spans for requests, Mongo, ClickHouse and HTTP calls (Service Map)
+    apm: bool = False  # APM spans for requests, ClickHouse and HTTP calls (Service Map)
     api_key: str | None = None
     app_key: str | None = None
     pull_query: str = ""  # Logs search query, e.g. "service:shop*"; empty means no pulling
@@ -273,7 +266,6 @@ class Settings(BaseModel):
     app: AppSettings = Field(default_factory=AppSettings)
     llm: LLMSettings = Field(default_factory=LLMSettings)
     clickhouse: ClickHouseSettings = Field(default_factory=ClickHouseSettings)
-    mongo: MongoSettings = Field(default_factory=MongoSettings)
     kafka: KafkaSettings = Field(default_factory=KafkaSettings)
     server: ServerSettings = Field(default_factory=ServerSettings)
     ask: AskSettings = Field(default_factory=AskSettings)

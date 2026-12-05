@@ -10,8 +10,8 @@ LogPipe/
 ├── eval/baseline.json       numbers the nightly gate compares against
 ├── docs/                    this site (MkDocs)
 ├── notebooks/               Colab: fine-tune / evaluate the mask model on a GPU
-├── docker/                  ClickHouse / Mongo init scripts
-├── docker-compose.yaml      ClickHouse, Mongo, Kafka, server, log generator, agent (profiles)
+├── docker/                  ClickHouse init scripts, Datadog Agent config
+├── docker-compose.yaml      ClickHouse, Kafka, server, log generator, agent (profiles)
 ├── Dockerfile               server image (builds web/ then the Python package)
 ├── Makefile                 every task; `make help`
 └── artifacts/               generated: registries, models, datasets, eval results (git-ignored)
@@ -29,7 +29,7 @@ LogPipe/
 | `calibrate.py` | registry v1 from history, holdout coverage, GA/PA, tuning | `calibrate()`, `append_drafts()` |
 | `parsing/` | hot path | `FrozenParser`, `ParserHandle`, `make_engine`, `grok.compile_rule`, `kv.extract` |
 | `sources/` | `LogEvent`, file replay, timestamps from lines | `LogEvent`, `replay()`, `event_time()` |
-| `storage/` | write path per backend, ClickHouse schema | `LogStore`, `LogRow`, `AnomalyAlert`, `MemoryStore`, `ClickHouseStore`, `MongoStore` |
+| `storage/` | write path per backend, ClickHouse schema | `LogStore`, `LogRow`, `AnomalyAlert`, `MemoryStore`, `ClickHouseStore` |
 | `unresolved/` | queue between fast path and learner | `UnresolvedQueue`, `MemoryQueue`, `KafkaQueue`, codec |
 | `enrich/` | online learning and LLM guards | `EnrichmentWorker`, `LLMAdapter`, `get_adapter`, `find_alias`, `validate`, `sql_guard` |
 | `anomaly/` | LogBERT model, training, scoring, streaming detector | `StreamingDetector`, `LogBERTScorer`, `Thresholds`, `tune_thresholds`, `train_logbert` |
@@ -46,9 +46,9 @@ LogPipe/
 | `__init__.py` | `run()`: build stores, control plane, server, uvicorn; logging setup |
 | `app.py` | the FastAPI app: `/intake/v1/*`, `/v1/logs`, `/api/*`, `/mcp`, auth middleware, static UI |
 | `core.py` | `Server`: intake buffer → pipeline, sources/streams, jobs (draft, apply, retrain, reextract, ask), housekeeping thread, incidents, templates, metrics |
-| `control.py` | `ControlStore`: JSON docs per (kind, id) on memory / ClickHouse / Mongo |
+| `control.py` | `ControlStore`: JSON docs per (kind, id) on memory / ClickHouse |
 | `review.py` | draft batches: approve, edit, merge, reject, apply |
-| `stores/` | read path per backend: `StoreReads` + `Compiler` (`base`, `sql`, `memory`, `clickhouse`, `mongo`) |
+| `stores/` | read path per backend: `StoreReads` + `Compiler` (`base`, `sql`, `memory`, `clickhouse`) |
 | `otlp.py` | OTLP/HTTP logs → `LogEvent`s |
 | `auth.py` | admin password (scrypt), sessions, lockout |
 | `mcp_tools.py` | MCP tools, prompts, allowlist |
@@ -110,7 +110,7 @@ Maintenance, Streams, Jobs, Agents, Keys, Settings, System, Bench), `charts.tsx`
 | `test_ask_*.py`, `test_rca_*.py` | router, synth, moves, service, RCA baseline, replay of recorded LLM replies |
 | `test_unresolved_queue.py`, `test_kafka_*.py` | queue semantics, Kafka with fakes and live |
 | `test_prompt_injection.py` | hostile log lines vs every LLM guard |
-| `test_*_integration.py` | `-m integration`: ClickHouse, Mongo, Kafka |
+| `test_*_integration.py` | `-m integration`: ClickHouse, Kafka |
 | `test_rcaeval_bench.py` | RCAEval adapter on a hand-made case |
 
 Markers: `integration` (needs services), `slow` (trains a model).

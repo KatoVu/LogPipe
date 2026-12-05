@@ -49,7 +49,7 @@ and visual query layer, an approval-gated "Ask" box and an MCP endpoint for AI a
 
     ---
 
-    Memory, ClickHouse or MongoDB storage; an in-process or Kafka queue; offline rules, a hosted API or a fine-tuned model as the LLM. [Replacing components →](guides/replace-components.md)
+    Memory or ClickHouse storage; an in-process or Kafka queue; offline rules, a hosted API or a fine-tuned model as the LLM. [Replacing components →](guides/replace-components.md)
 
 </div>
 
@@ -64,7 +64,7 @@ flowchart LR
     A1 -- OTLP/HTTP --> S
     A2 -- OTLP/HTTP --> S
     subgraph S[logpipe server]
-        P[Frozen parser<br/>registry vN] -->|FINAL| ST[(Store<br/>memory · ClickHouse · MongoDB)]
+        P[Frozen parser<br/>registry vN] -->|FINAL| ST[(Store<br/>memory · ClickHouse)]
         P -->|PENDING| ST
         P -->|PENDING| Q[[Unresolved queue<br/>memory · Kafka]]
         Q --> W[Enrichment worker<br/>shadow Drain → validate →<br/>name keys → alias → vN+1]
@@ -100,13 +100,14 @@ MCP can propose but never apply.
 
 | what | benchmark | result |
 |---|---|---|
-| Parsing | Loghub-2k, 14 systems, tuned | GA **0.81** macro (DeepParse 0.70) |
+| Parsing | Loghub-2k, 14 systems | GA **0.80** macro default (DeepParse masks 0.80), **0.90** tuned per system on held-out halves |
 | Alias decisions | 28 labelled template pairs, offline rules | **0** false merges, recall 0.6 |
-| Anomaly detection | BGL, LogBERT + novelty | F1 **0.95** |
-| Anomaly detection | HDFS, LogBERT + novelty | F1 **0.80** |
+| Anomaly detection | BGL, LogBERT + novelty (3 seeds) | F1 **0.97** |
+| Anomaly detection | HDFS, LogBERT + novelty (3 seeds) | F1 **0.85** |
 | Root cause, synthetic | 19 injected faults on a web shop | evidence recall **1.0**, top lead correct **0.95** |
-| Root cause, real testbed | RCAEval RE3-OB (30 code-level faults), Claude Code over MCP | AC@1 **0.87–0.90** |
-| Root cause, real testbed | RCAEval RE3-OB, rules + Gemini | AC@1 **0.70**, Avg@5 0.81 |
-| Hot path | IoT fleet replay | parse p50 **32 µs**, p99 68 µs |
+| Root cause, real testbed | RCAEval RE3-OB (30 code-level faults), rules + traces + Gemini | AC@1 **0.93**, Avg@5 0.99 |
+| Root cause, real testbed | RCAEval RE3-OB, Claude Code over MCP (3 runs) | AC@1 **0.91** (0.87–0.97) |
+| Root cause from metrics | RCAEval, 9 suites, BARO with the q70 scorer | mean AC@1 **0.86** (published BARO 0.42) |
+| Hot path | IoT fleet replay | parse p50 **60 µs**, p99 126 µs |
 
 Methods, caveats and full tables: [Benchmarks](benchmarks/index.md).

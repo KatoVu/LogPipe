@@ -8,7 +8,6 @@ import json
 import os
 import random
 import threading
-import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -50,14 +49,7 @@ def events(lines, host="web-1", service="api", source="python", start=0):
 
 @pytest.fixture
 def env(tmp_path):
-    # opt in: `STORE=mongodb pytest tests/test_server.py`
-    mongo = os.environ.get("STORE") == "mongodb"
-    if mongo:
-        from logpipe.storage.mongo import MongoDocs, MongoStore
-
-        store = MongoStore.from_env(database=f"logpipe_test_{uuid.uuid4().hex[:8]}")
-        control = ControlStore(MongoDocs(store.db))
-    elif os.environ.get("STORE") == "remote":  # a memory store behind a dataplane
+    if os.environ.get("STORE") == "remote":  # a memory store behind a dataplane
         from logpipe.server.dataplane import RemoteStore, Tunnel, serve
         from logpipe.server.stores import docs_for
 
@@ -86,9 +78,6 @@ def env(tmp_path):
     client = TestClient(create_app(server))
     key = client.post("/api/keys", json={"name": "test"}).json()["token"]
     yield server, client, {"X-API-Key": key}
-    if mongo:
-        store.db.client.drop_database(store.db.name)
-        store.close()
     if os.environ.get("STORE") == "remote":
         store.close()
         stop.set()
@@ -364,7 +353,6 @@ def test_each_source_is_in_one_stream_ticked_sources_win(env):
     assert streams["cron"]["sources"] == ["web-9|cron|go"]  # web-9 got a stream of its own
 
 
-@pytest.mark.skipif(os.environ.get("STORE") == "mongodb", reason="raw SQL: not on MongoDB")
 def test_streams_settings_query_stats(env):
     server, client, headers = env
     send(server, client, headers, events(app_lines(30)))
@@ -697,10 +685,6 @@ def test_template_links_show_who_made_them_and_can_be_undone(env):
     ] == "llm"
 
 
-@pytest.mark.skipif(
-    os.environ.get("STORE") == "mongodb",
-    reason="SQL query builder: MongoDB pipeline builder is Phase 6",
-)
 def test_query_builder_schema_saved_and_ask(env):
     server, client, headers = env
     now = datetime.now(UTC)

@@ -5,7 +5,7 @@
 | Tool | Version | Needed for |
 |---|---|---|
 | [uv](https://docs.astral.sh/uv/) | recent | everything in Python (it installs Python 3.13 itself) |
-| Docker + Compose | recent | ClickHouse, MongoDB, Kafka, the platform profile, the showcase's agent |
+| Docker + Compose | recent | ClickHouse, Kafka, the platform profile, the showcase's agent |
 | Go | 1.23+ | building `logpipe-agent` from `agent/` |
 | Node | 22+ | `make setup` builds the web UI in `web/` (the Docker image builds it for you) |
 | Chromium | — | the default LLM in `logpipe start`: Gemini in a browser ([web chat](web-chat.md)); not needed with offline rules or an API key |
@@ -37,7 +37,6 @@ providers). It's installed into the same environment as
 | `LLM_BACKEND` | `offline` | `offline`, `hf` or `llm:<provider>[:<model>]` ([Set up an LLM](llm.md)) |
 | `QUEUE` | `memory` | unresolved queue: `memory` or `kafka` |
 | `CLICKHOUSE_*` | see file | store connection, plus a read-only user for Query/Ask |
-| `MONGO_*` | see file | store connection, plus a read-only URI for free-form queries |
 | `KAFKA_*` | see file | broker, topic, consumer group, partition key |
 | `LOGPIPE_ADMIN_PASSWORD` | unset | UI password; unset = `changeme`, replaced at the first login |
 
@@ -45,7 +44,6 @@ providers). It's installed into the same environment as
 
 ```sh
 make docker-up                      # ClickHouse + Kafka, waits until healthy
-docker compose --profile mongo up -d mongo   # MongoDB instead of ClickHouse
 make docker-down
 ```
 

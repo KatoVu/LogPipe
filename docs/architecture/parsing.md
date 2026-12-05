@@ -95,7 +95,7 @@ agent's read time (or `observedTimeUnixNano` for OTLP) is used.
 
 ## Levels
 
-Levels aren't stored. They're computed from the line the same way in Python, ClickHouse (RE2)
-and MongoDB (PCRE) from one rule table (`server/stores/base.py:LEVEL_RULES`), so facet counts
+Levels aren't stored. They're computed from the line the same way in Python and ClickHouse (RE2)
+from one rule table (`server/stores/base.py:LEVEL_RULES`), so facet counts
 and rows read in Python always agree. A severity the sender stated (OTLP `severityNumber` → a
 `severity:<level>` tag) wins over the text.

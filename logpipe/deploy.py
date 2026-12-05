@@ -62,7 +62,6 @@ def load(path: Path) -> dict:
         residency = spec.get("residency", "hosted")
         if residency not in ("hosted", "client"):
             raise ValueError(f"tenant {name}: residency is `hosted` or `client`")
-        # shortcut: ClickHouse only; MongoDB tenants need its init script and users here first.
         if spec.get("store", "clickhouse") != "clickhouse":
             raise ValueError(f"tenant {name}: deploy render supports `store: clickhouse` only")
         components = list(spec.get("components", COMPONENTS))

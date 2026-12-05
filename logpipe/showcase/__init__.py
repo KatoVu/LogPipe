@@ -74,7 +74,7 @@ def need_docker() -> None:
 
 
 # The data volume of each service the showcase can start, as named in docker-compose.yaml.
-VOLUMES = {"clickhouse": "clickhouse_data", "mongo": "mongo_data", "kafka": "kafka_data"}
+VOLUMES = {"clickhouse": "clickhouse_data", "kafka": "kafka_data"}
 
 
 def host_zone(localtime: str = "/etc/localtime") -> str | None:
@@ -92,7 +92,7 @@ def fresh_volumes(services: list[str], run: Callable = subprocess.run) -> list[s
     need_docker()
     config = json.loads(
         run(
-            # every profile: without it, volumes of profiled services (mongo) are left out
+            # every profile: without it, volumes of profiled services are left out
             ["docker", "compose", "--profile", "*", "config", "--format", "json"],
             capture_output=True,
             text=True,

@@ -15,7 +15,6 @@
   <img alt="OpenTelemetry" src="https://img.shields.io/badge/OpenTelemetry-OTLP%2FHTTP-425CC7?logo=opentelemetry&logoColor=white">
   <img alt="MCP" src="https://img.shields.io/badge/MCP-%2Fmcp-000000?logo=anthropic&logoColor=white">
   <a href="docs/guides/datadog.md"><img alt="Datadog" src="https://img.shields.io/badge/Datadog-logs-632CA6?logo=datadog&logoColor=white"></a>
-  <a href="docs/guides/mongodb.md"><img alt="MongoDB" src="https://img.shields.io/badge/MongoDB-store-47A248?logo=mongodb&logoColor=white"></a>
 </p>
 
 ---
@@ -87,7 +86,7 @@ flowchart LR
             Q --> W
             LLM -.-> W
         end
-        ST[("Store<br/><i>memory · ClickHouse · MongoDB</i>")]
+        ST[("Store<br/><i>memory · ClickHouse</i>")]
         subgraph detect["Detection"]
             D["LogBERT<br/><i>per device / stream</i>"]
             N["Novelty +<br/>fleet suppression"]
@@ -148,8 +147,8 @@ uv run logpipe start                         # pick "server", then Enter through
 ```
 
 `logpipe start` asks a few questions, and pressing Enter takes the defaults: **Kafka** for the
-unresolved queue, **MongoDB** for storage, and **Gemini** (signed out, driven in Chromium) as the
-LLM. It starts Kafka and MongoDB in Docker, asks for the UI password, and runs the server on
+unresolved queue, **ClickHouse** for storage, and **Gemini** (signed out, driven in Chromium) as the
+LLM. It starts Kafka and ClickHouse in Docker, asks for the UI password, and runs the server on
 http://localhost:8080. Your answers are saved and become next time's defaults. To use an API
 key instead of the web chat, see [Set up an LLM](https://katovu.github.io/LogPipe/getting-started/llm/).
 
@@ -160,14 +159,12 @@ of the services it starts, so each tour begins from an empty store.
 
 ```sh
 cp .env.example .env                                       # set the passwords
-docker compose --profile platform-mongo up -d server_mongo # MongoDB + ghcr.io/katovu/logpipe-server
-docker compose logs server_mongo | grep -i password
+docker compose --profile platform up -d clickhouse server # ClickHouse + ghcr.io/katovu/logpipe-server
+docker compose logs server | grep -i password
 ```
 
-The container keeps its unresolved queue in memory. For ClickHouse, use
-`docker compose up -d clickhouse server` instead, or `--profile platform up -d` to add a log
-generator and an agent
-([MongoDB guide](https://katovu.github.io/LogPipe/guides/mongodb/)).
+The container keeps its unresolved queue in memory. `--profile platform up -d` without service
+names also starts a log generator and an agent.
 
 ## Install the agent
 
@@ -205,18 +202,19 @@ See full guide here: [Install the agent](https://katovu.github.io/LogPipe/gettin
 
 | What | Benchmark | Result |
 |---|---|---|
-| Parsing | Loghub-2k, 14 systems, tuned | GA **0.81** (DeepParse 0.70) |
+| Parsing | Loghub-2k, 14 systems | GA **0.80** default (same as DeepParse); **0.90** tuned per system on held-out halves |
 | Template linking | 28 labelled pairs, offline rules | **0** false merges |
-| Anomaly detection | BGL / HDFS, LogBERT + novelty | F1 **0.95** / **0.80** |
-| IoT fleet end to end | firmware rollout + 5 anomaly kinds | F1 0.56 (0.34 without fleet suppression) |
-| Root cause, real testbed | RCAEval RE3-OB, 30 code-level faults | AC@1: rules **0.40** → + Gemini **0.70** → Claude Code over MCP **0.87–0.90** |
-| Hot path | IoT replay | parse p50 **32 µs**, p99 68 µs; ~10k lines/s per server core |
+| Anomaly detection | BGL / HDFS, LogBERT + novelty, mean of 3 seeds | F1 **0.97** / **0.85** |
+| IoT fleet end to end | firmware rollout + 5 anomaly kinds, mean of 5 seeds | F1 0.53 ± 0.03 (0.32 without fleet suppression) |
+| Root cause from logs | RCAEval RE3-OB, 30 code-level faults | AC@1: rules **0.40** → + Gemini **0.90** → Claude Code over MCP **0.91** (3 runs) |
+| Root cause from metrics | RCAEval, all nine suites (735 cases) | mean AC@1 **0.86** (reference BARO 0.42); **0.76** finding the change itself |
+| Hot path | IoT replay | parse p50 **60 µs**, p99 126 µs; 5k lines/s sustained (7.6k peak) on one core, memory store |
 
 ## Integration
 
 <table>
 <tr>
-<td width="50%" valign="top">
+<td valign="top">
 <p align="center"><img src="https://cdn.simpleicons.org/datadog/632CA6" alt="Datadog" height="56"><br><b>Datadog</b></p>
 
 Already on Datadog? logpipe works next to it rather than replacing it. It reads the logs you already
@@ -227,21 +225,9 @@ on-call already looks.
 - **Writes back** each incident and its cited root cause as an event
 - **Exports** learned templates as a grok log pipeline, so Datadog parses those lines too
 </td>
-<td width="50%" valign="top">
-<p align="center"><img src="https://cdn.simpleicons.org/mongodb/47A248" alt="MongoDB" height="56"><br><b>MongoDB</b></p>
-
-Prefer a document store? logpipe runs fully on MongoDB instead of ClickHouse, from parsed lines
-to the settings behind the UI. One flag switches it: `--store mongodb`, or the
-`platform-mongo` compose profile.
-
-- **Stores** parsed lines, alerts, agents, keys and settings
-- **Serves** the UI, Query page, Ask/RCA and MCP through aggregations
-- **Guards** free-form queries with a separate read-only user
-</td>
 </tr>
 <tr>
 <td align="center"><a href="docs/guides/datadog.md"><b>Datadog guide →</b></a></td>
-<td align="center"><a href="docs/guides/mongodb.md"><b>MongoDB guide →</b></a></td>
 </tr>
 </table>
 
@@ -252,7 +238,7 @@ to the settings behind the UI. One flag switches it: `--store mongodb`, or the
 | [Getting started](https://katovu.github.io/LogPipe/getting-started/) | install, LLM API setup, every way to run it, all commands |
 | [Architecture](https://katovu.github.io/LogPipe/architecture/) | parsing, online learning, LogBERT, server lifecycle, Ask & RCA, MCP, storage, with diagrams |
 | [Benchmarks](https://katovu.github.io/LogPipe/benchmarks/) | results, RCAEval, throughput |
-| [Guides](https://katovu.github.io/LogPipe/guides/code-structure/) | code structure, replacing components, configuration, Datadog, MongoDB, maintenance, CI |
+| [Guides](https://katovu.github.io/LogPipe/guides/code-structure/) | code structure, replacing components, configuration, Datadog, maintenance, CI |
 
 ## Acknowledgements
 

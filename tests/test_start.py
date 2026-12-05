@@ -161,17 +161,18 @@ def test_server_start_asks_the_admin_password_without_saving_it(monkeypatch, tmp
     assert "long enough" not in wizard.SAVED.read_text()
 
 
-def test_mongodb_store_starts_the_mongo_service(tmp_path):
+def test_clickhouse_store_starts_the_clickhouse_service(tmp_path):
     a = {
         "mode": "server",
         "queue": "memory",
         "llm_kind": "offline",
-        "store": "mongodb",
+        "store": "clickhouse",
         "server_port": 8080,
         "data_dir": str(tmp_path),
     }
     services, commands = wizard.plan(a)
-    assert services == ["mongo"] and commands[0][commands[0].index("--store") + 1] == "mongodb"
+    assert services == ["clickhouse"]
+    assert commands[0][commands[0].index("--store") + 1] == "clickhouse"
 
 
 def test_answers_from_other_modes_are_kept(tmp_path, monkeypatch):
@@ -186,15 +187,15 @@ def test_answers_from_other_modes_are_kept(tmp_path, monkeypatch):
     assert saved["mode"] == "server" and saved["port"] == 8123 and saved["site"] == "gemini"
 
 
-def test_first_run_defaults_are_kafka_mongodb_and_gemini_in_chromium(tmp_path, monkeypatch):
+def test_first_run_defaults_are_kafka_clickhouse_and_gemini_in_chromium(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(wizard, "_free_port", lambda _: None)
     _answers(monkeypatch, "server", *[""] * 8, "n")  # Enter for everything, then don't start
     wizard.start(launch=lambda cmd: None)
     saved = json.loads(wizard.SAVED.read_text())
-    assert (saved["queue"], saved["store"], saved["llm_kind"]) == ("kafka", "mongodb", "web")
+    assert (saved["queue"], saved["store"], saved["llm_kind"]) == ("kafka", "clickhouse", "web")
     assert (saved["site"], saved["browser"]) == ("gemini", "chromium")
-    assert wizard.plan(saved)[0] == ["kafka", "mongo"]
+    assert wizard.plan(saved)[0] == ["kafka", "clickhouse"]
 
 
 def test_client_residency_runs_a_dataplane_beside_a_remote_server(tmp_path, monkeypatch):

@@ -172,9 +172,8 @@ def ask_setup(saved: dict, mode: str | None = None) -> dict:
                 + (" (API keys and agents too)" if a["mode"] == "server" else ""),
             ),
             ("clickhouse", "ClickHouse in Docker, started for you"),
-            ("mongodb", "MongoDB in Docker, started for you (everything except raw SQL)"),
         ],
-        saved.get("store", "mongodb"),
+        saved.get("store", "clickhouse"),
     )
     a["llm_kind"] = choose(
         "Who names slot keys and confirms template re-associations?",
@@ -239,7 +238,6 @@ def plan(a: dict) -> tuple[list[str], list[list[str]]]:
         for name, on in (
             ("kafka", a["queue"] == "kafka"),
             ("clickhouse", a["store"] == "clickhouse"),
-            ("mongo", a["store"] == "mongodb"),
         )
         if on
     ]

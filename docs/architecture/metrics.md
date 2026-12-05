@@ -49,7 +49,7 @@ A series' **indicator** comes from its name: `error`, `latency`, `cpu`, `mem`, `
 
 `logpipe/server/baro.py:MetricStore` keeps each series as a ring of 10 s buckets (sum and count,
 so late points average in) for `LOGPIPE_METRICS_KEEP_HOURS` (6). Once a bucket is two steps old
-it is written to the store's `service_metrics` table (ClickHouse, MongoDB, or across the dataplane
+it is written to the store's `service_metrics` table (ClickHouse, or across the dataplane
 tunnel); a range older than the ring reads from there at a coarser step. After a restart the
 ring is refilled from the store, so detection keeps its baseline. The memory store keeps only
 the ring.

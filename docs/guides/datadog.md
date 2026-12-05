@@ -11,7 +11,6 @@ It can also send its own health to Datadog: metrics, logs, APM traces and LLM tr
 | **Grok out** | **Templates → Export to Datadog** turns every template's parsing rule into a `logpipe (auto)` log pipeline: a grok parser, plus a date remapper when timestamps were found. See [Grok export](#grok-export). |
 | **Monitor webhook** | A Datadog monitor alert runs a root-cause analysis around the alert's time and posts the answer as an event. |
 | **Self-monitoring** | With `--datadog`: stage metrics (DogStatsD), anomaly logs, LLM Observability traces, and with `DD_APM=1` APM traces that draw logpipe on the Service Map. A dashboard and monitors to import are in `docs/datadog/`. |
-| **MongoDB check** | The Agent can also watch logpipe's MongoDB (connections, operations, replication). See [MongoDB](mongodb.md#datadog). |
 
 ## Setup
 
@@ -60,7 +59,7 @@ uv run logpipe server --datadog                        # also: logpipe run / wor
 | Stage timings, lines, anomalies, errors (`logpipe.*` metrics) | Metrics, the dashboard | `--datadog` |
 | logpipe's anomaly log lines (`.logpipe/dd-logs.jsonl`, tailed by the Agent) | Logs, `service:logpipe` | `--datadog` |
 | Each LLM call: prompt, answer, tokens, latency | **LLM Observability → Traces**, app `logpipe` | `--datadog` |
-| A span per request and per call it makes (MongoDB, ClickHouse, Datadog, HTTP LLMs) | **APM → Services → logpipe**, its Dependencies map | `--datadog` and `DD_APM=1` |
+| A span per request and per call it makes (ClickHouse, Datadog, HTTP LLMs) | **APM → Services → logpipe**, its Dependencies map | `--datadog` and `DD_APM=1` |
 
 `DD_ENV` sets the `env` tag on the spans (e.g. `prod`). If the server itself runs in compose,
 set `DD_AGENT_HOST=datadog-agent`.
@@ -126,4 +125,3 @@ existed before are kept. Events stay.
 | `DD_LLMOBS_ML_APP` | `logpipe` | app name in LLM Observability |
 | `DD_APM` | off | APM spans for the Service Map (needs `--datadog` and the Agent) |
 | `DD_ENV` | | `env` tag on the spans |
-| `DD_MONGO_PASSWORD` | | the Agent's MongoDB check, see [MongoDB](mongodb.md#datadog) |

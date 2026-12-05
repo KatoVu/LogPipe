@@ -137,17 +137,12 @@ def test_fresh_volumes_removes_only_the_started_services_data(monkeypatch):
 
     def run(cmd, **_kw):
         calls.append(cmd)
-        # like compose: mongo's volume is listed only when its profile is on
-        names = [v for s, v in showcase.VOLUMES.items() if s != "mongo" or "*" in cmd]
-        config = {"volumes": {v: {"name": f"proj_{v}"} for v in names}}
+        config = {"volumes": {v: {"name": f"proj_{v}"} for v in showcase.VOLUMES.values()}}
         return type("Done", (), {"stdout": json.dumps(config)})()
 
-    assert showcase.fresh_volumes(["kafka", "mongo"], run=run) == [
-        "proj_kafka_data",
-        "proj_mongo_data",
-    ]
-    assert calls[1] == ["docker", "compose", "rm", "--stop", "--force", "kafka", "mongo"]
-    assert calls[2] == ["docker", "volume", "rm", "--force", "proj_kafka_data", "proj_mongo_data"]
+    assert showcase.fresh_volumes(["kafka"], run=run) == ["proj_kafka_data"]
+    assert calls[1] == ["docker", "compose", "rm", "--stop", "--force", "kafka"]
+    assert calls[2] == ["docker", "volume", "rm", "--force", "proj_kafka_data"]
 
 
 def test_host_zone_from_localtime(tmp_path, monkeypatch):

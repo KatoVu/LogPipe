@@ -51,8 +51,8 @@ Three pieces, in this order:
 
     The one rule to keep: **the highest `version` per `log_id` wins**. A back-fill re-inserts a
     row with the same `log_id` and a higher version, and a redelivered batch inserts the same
-    version again. ClickHouse does it with `ReplacingMergeTree(version)` + `FINAL`, MongoDB
-    with `ReplaceOne({_id, version: {$lte: v}}, upsert=True)`. Add it to `open_store`, to the
+    version again. ClickHouse does it with `ReplacingMergeTree(version)` + `FINAL`, the
+    memory store in Python. Add it to `open_store`, to the
     `Literal` in `settings.AppSettings.store`, and to the `--store` choices in `cli.py`.
 
 2. **Read path**: subclass `StoreReads` (Log Explorer pages, `between`, `histogram`, `top`,
@@ -65,8 +65,8 @@ Three pieces, in this order:
 3. **Control plane** (optional): a `DocSink` with `load()` and `write(kind, id, doc | None)`.
    Without one the control docs live in memory and are lost on restart.
 
-Then run the server tests on it (`tests/test_server_clickhouse.py` and `test_server_mongo.py`
-show how: the same suite with `STORE=…`) and add an integration marker.
+Then run the server tests on it (`tests/test_server_clickhouse.py` shows how: the same suite
+on another store) and add an integration marker.
 
 ## A queue
 

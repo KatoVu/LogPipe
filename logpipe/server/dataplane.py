@@ -114,8 +114,6 @@ def encode(v):
         return {"$set": [encode(x) for x in v]}
     if hasattr(v, "item") and hasattr(v, "dtype"):  # a numpy scalar
         return encode(v.item())
-    if type(v).__name__ == "ObjectId":  # MongoDB ids in raw query results
-        return str(v)
     raise TypeError(f"the dataplane cannot send a {type(v).__name__}")
 
 

@@ -59,7 +59,7 @@ def test_secrets_are_shared_where_needed_kept_apart_otherwise_and_stable(tmp_pat
     ("tenant", "error"),
     [
         ({"residency": "cloud"}, "residency"),
-        ({"store": "mongodb"}, "supports"),
+        ({"store": "memory"}, "supports"),
         ({"components": ["parse", "store"]}, "cannot be left out"),
         ({"components": ["parse", "store", "detect", "magic"]}, "unknown components"),
         ({"components": ["parse", "store", "detect", "enrich"]}, "needs an `llm:`"),

@@ -17,9 +17,7 @@ def _kind(store) -> str:
         return "remote"
     if isinstance(store, MemoryStore):
         return "memory"
-    if type(store).__name__ == "MongoStore":
-        return "mongodb"
-    if hasattr(store, "client"):  # the ClickHouse store; MongoStore has none on purpose
+    if hasattr(store, "client"):  # the ClickHouse store
         return "clickhouse"
     raise ValueError(f"no reads for store {type(store).__name__}")
 
@@ -32,10 +30,6 @@ def reads_for(store) -> StoreReads:
         from .memory import MemoryReads
 
         return MemoryReads(store)
-    if kind == "mongodb":
-        from .mongo import MongoReads
-
-        return MongoReads(store)
     from .clickhouse import ClickHouseReads
 
     return ClickHouseReads(store)
@@ -43,7 +37,7 @@ def reads_for(store) -> StoreReads:
 
 def series_for(store):
     """Where the server's own metrics samples go."""
-    from ..metrics import ClickHouseSeries, MemorySeries, MongoSeries
+    from ..metrics import ClickHouseSeries, MemorySeries
 
     kind = _kind(store)
     if kind == "remote":
@@ -52,13 +46,13 @@ def series_for(store):
         return Remote(store.tunnel, "series")
     if kind == "memory":
         return MemorySeries()
-    return MongoSeries(store.db) if kind == "mongodb" else ClickHouseSeries(store.client)
+    return ClickHouseSeries(store.client)
 
 
 def service_series_for(store):
     """Where the services' own metrics (``POST /v1/metrics``) are kept, or None: the memory store
     keeps them only in the server's window (:class:`~..baro.MetricStore`)."""
-    from ..metrics import ClickHouseSeries, MongoSeries
+    from ..metrics import ClickHouseSeries
 
     kind = _kind(store)
     if kind == "remote":
@@ -67,8 +61,6 @@ def service_series_for(store):
         return Remote(store.tunnel, "service_series")
     if kind == "memory":
         return None
-    if kind == "mongodb":
-        return MongoSeries(store.db, "service_metrics", digits=9)
     return ClickHouseSeries(store.client, "service_metrics", digits=9)
 
 
@@ -82,10 +74,6 @@ def docs_for(store):
     if kind == "memory":
         # shortcut: the memory store keeps control docs in memory too; agents, keys and models are lost on restart.
         return None
-    if kind == "mongodb":
-        from ...storage.mongo import MongoDocs
-
-        return MongoDocs(store.db)
     from ..control import ClickHouseDocs
 
     return ClickHouseDocs(store.client)
