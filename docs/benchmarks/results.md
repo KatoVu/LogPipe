@@ -139,7 +139,7 @@ this is a fit, not a held-out score. That's why the RCAEval results below matter
 | rules + graph from traces (26 Nov) | 0.77 | 0.80 | 0.85 | — |
 | rules + Gemini (web, 25 Nov) | 0.90 | 0.93 | 0.95 | ~13k prompt tokens |
 | rules + graph from traces + Gemini (26 Nov) | **0.93** | **1.00** | **0.99** | ~13k prompt tokens |
-| Claude Code over MCP, 3 runs (4–5 Dec) | 0.91 (0.87–0.97) | 0.93 | 0.93 | ~190k input tokens, $0.19, 10 tool calls |
+| Claude Code over MCP, 3 runs (4–5 Dec) | 0.91 (0.87–0.97) | 0.93 | 0.94 | ~190k input tokens, $0.19, 10 tool calls |
 
 The three Claude Code runs (`claude-opus-5-5`, medium effort, only logpipe's tools) scored 0.97,
 0.90 and 0.87; one was also offered `ask` and never called it. The agent matches the synthesiser

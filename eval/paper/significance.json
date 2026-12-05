@@ -1,0 +1,68 @@
+{
+ "wilson_95": {
+  "12/30": [
+   0.25,
+   0.58
+  ],
+  "23/30": [
+   0.59,
+   0.88
+  ],
+  "26/30": [
+   0.7,
+   0.95
+  ],
+  "27/30": [
+   0.74,
+   0.97
+  ],
+  "28/30": [
+   0.79,
+   0.98
+  ],
+  "29/30": [
+   0.83,
+   0.99
+  ],
+  "30/30": [
+   0.89,
+   1.0
+  ]
+ },
+ "re3-ob rules vs rules+LLM": {
+  "cases": 30,
+  "only_first": 0,
+  "only_second": 15,
+  "p": 6.1e-05
+ },
+ "re3-ob rules vs rules+calls": {
+  "cases": 30,
+  "only_first": 0,
+  "only_second": 11,
+  "p": 0.00098
+ },
+ "re3-ob rules+LLM vs calls+LLM": {
+  "cases": 30,
+  "only_first": 1,
+  "only_second": 2,
+  "p": 1.0
+ },
+ "735 cases baro vs baro-q70": {
+  "cases": 735,
+  "only_first": 3,
+  "only_second": 242,
+  "p": 3.3e-52
+ },
+ "735 cases baro-detect vs baro-q70": {
+  "cases": 735,
+  "only_first": 11,
+  "only_second": 220,
+  "p": 1.2e-42
+ },
+ "735 cases baro-median vs baro-q70": {
+  "cases": 735,
+  "only_first": 10,
+  "only_second": 41,
+  "p": 1.5e-05
+ }
+}

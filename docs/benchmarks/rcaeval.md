@@ -103,6 +103,35 @@ on them. Rules + graph from traces (`--traces`) + Gemini (web chat,
 
 Every case is right first, with or without the graph.
 
+## Results: RE2-OB and RE2-SS (logs)
+
+90 resource and network faults per system (CPU, memory, disk, socket exhaustion, delay, packet
+loss), run 26–27 Nov after `settle()`; nothing was tuned on them. MM-BARO is RCAEval's own
+multi-source baseline, which ranks metric, log-count and trace series together
+(`make eval-baro DATASET=re2-ob VARIANTS=mmbaro`), for reference.
+
+| setup | RE2-OB AC@1 | AC@3 | AC@5 | Avg@5 | RE2-SS AC@1 | AC@3 | AC@5 | Avg@5 |
+|---|---|---|---|---|---|---|---|---|
+| rules only | 0.00 | 0.00 | 0.39 | 0.13 | 0.09 | 0.42 | 0.44 | 0.34 |
+| rules + graph from traces | 0.01 | 0.01 | 0.39 | 0.14 | 0.09 | 0.42 | 0.44 | 0.34 |
+| rules + Gemini | 0.04 | 0.14 | 0.41 | 0.20 | 0.16 | 0.43 | 0.50 | 0.37 |
+| rules + graph + Gemini | 0.06 | 0.13 | 0.41 | 0.20 | 0.16 | 0.43 | 0.50 | 0.37 |
+| MM-BARO (metrics, logs, traces) | 0.17 | 0.88 | 0.97 | 0.76 | 0.07 | 0.96 | 0.98 | 0.76 |
+
+Logs don't localise resource faults: a CPU hog or a full disk rarely logs anything that names
+the faulty service. Only packet loss, which produces connection errors, gets Avg@5 0.63–0.84
+with Gemini. Gemini mostly answers "insufficient evidence" instead of guessing. These faults
+are answered from metrics (see [Metrics: BARO](#metrics-baro), q70 0.86 / 0.87).
+
+```sh
+make eval-rcaeval DATASET=re2-ob                                     # rules
+make eval-rcaeval DATASET=re2-ob LLM=llm:web:gemini BROWSER=chromium # + Gemini
+```
+
+RE2-TT's Gemini run stopped at 10 of 90 cases and is not reported. Scores of every prediction
+file (RCAEval's scorer) are in `eval/paper/rcaeval_scores/`. The prediction files and
+transcripts are attached to the `v1.0-paper` release.
+
 ## Findings
 
 1. **The rules alone find the area but not the service.** The answer is always in the top 5
@@ -140,8 +169,11 @@ Every case is right first, with or without the graph.
     - The 12 Nov table predates `settle()` (`c615e33`): cases were enriched with a fixed 3
       learner cycles.
     - RCAEval cases hold about 10 minutes of logs before the fault, while the RCA reads 30
-      minutes back and builds a 24 h baseline by default. Fitting the window
-      (`LOGPIPE_RCA_BEFORE_MINUTES` and the other `LOGPIPE_RCA_*` settings) hasn't been scored.
+      minutes back and builds a 24 h baseline by default. The baseline is therefore empty in every
+      RCAEval case: the rarity factor is 0.5 for every candidate (`no baseline` in each
+      `reasoning`), and the ranking rests on anomaly, proximity and the graph factors. Fitting the
+      window (`LOGPIPE_RCA_BEFORE_MINUTES` and the other `LOGPIPE_RCA_*` settings) hasn't been
+      scored.
     - Web-chat Gemini picks its own model, so its runs aren't exactly reproducible; the recorded
       replies are.
     - In the 12 Nov runs one `mcp-raw` case failed and counts as a miss; `mcp+ask`'s AC@5 of
@@ -203,7 +235,9 @@ A warning opens a median 143 s after the injection (171 s on RE3-TT): the change
 ### Findings
 
 1. **BARO as published is reproduced exactly**: the same top five as RCAEval's code on all 735
-   cases.
+   cases. RE2-TT is the one suite with results in the RCAEval paper (its Table 6): BARO's 0.67
+   there is ours too. The best of its eight methods is multi-source BARO at 0.69. q70 gets
+   0.79 from metrics alone.
 2. **The scorer is the change that matters.** BARO's max picks the series with the single
    biggest spike after the change. On RE2 that's almost always `redis_diskio` (77 of 90 OB
    cases), a series that sits near zero, so one burst is a huge z. The median ignores the burst

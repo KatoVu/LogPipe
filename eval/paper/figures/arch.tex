@@ -1,0 +1,58 @@
+% Fig. 1: LogPipe architecture. Build: tectonic arch.tex -> arch.pdf (vector, included by main.tex)
+\documentclass[tikz,border=2pt]{standalone}
+\usepackage{newtxtext}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc}
+\begin{document}
+\begin{tikzpicture}[
+    font=\sffamily\footnotesize,
+    box/.style={draw,rounded corners=2pt,align=center,inner sep=2.5pt,minimum height=8mm,minimum width=20mm,fill=white},
+    llm/.style={box,dashed,fill=gray!12},
+    grp/.style={draw=gray!60,rounded corners=3pt,inner sep=3pt},
+    lbl/.style={font=\sffamily\scriptsize\bfseries,text=gray!60!black,inner sep=1pt},
+    ar/.style={-{Stealth[length=1.5mm]},semithick},
+    tag/.style={font=\sffamily\scriptsize,inner sep=1pt}]
+
+  \def\dx{3.45} \def\dy{1.55} \def\dz{1.85}
+  % middle row: the log path
+  \node[box,minimum width=14mm] (src) at (0.25,0) {Agents,\\OTLP\\(lines)};
+  \node[box,fill=blue!6] (fp) at (\dx,0) {Frozen Drain\\parser,\\registry $v_n$};
+  \node[box,fill=green!7] (st) at (2*\dx,0) {Store:\\FINAL,\\PENDING};
+  \node[box,fill=red!6] (det) at (3*\dx,0) {LogBERT +\\novelty, fleet\\suppression;\\volume model};
+  % top row: explanation
+  \node[llm] (mcp) at (\dx,\dy) {Agent over\\MCP (read-\\only tools)};
+  \node[box,fill=orange!9] (rca) at (2*\dx,\dy) {Deterministic\\RCA: anchor,\\score, bundle};
+  \node[llm] (syn) at (3*\dx,\dy) {LLM synthesiser\\cited answer or\\``insufficient''};
+  % bottom row: online learning and metrics
+  \node[box] (q) at (\dx,-\dz) {Unresolved\\queue};
+  \node[box,fill=violet!6] (lr) at (2*\dx,-\dz) {Learner:\\cluster, validate,\\name, alias};
+  \node[llm] (llm) at (2*\dx,-\dz-1.5) {LLM (optional,\\validated)};
+  \node[box,fill=red!6] (baro) at (3*\dx,-\dz) {BARO watcher:\\change points\\+ $q_{70}$ score};
+
+  \draw[ar] (src) -- (fp);
+  \draw[ar] (fp) -- node[tag,above]{FINAL} node[tag,below]{$\sim$60\,\textmu s} (st);
+  \draw[ar] (st) -- (det);
+  \draw[ar] (fp) -- node[tag,left,pos=0.45]{PENDING} (q);
+  \draw[ar] (q) -- (lr);
+  \draw[ar,dashed] (llm) -- (lr);
+  \draw[ar,very thick] (lr.north west) -- node[tag,sloped,above,pos=0.42]{hot-swap $v_{n+1}$} (fp.south east);
+  \draw[ar] (lr) -- node[tag,right]{back-fill} (st);
+  \draw[ar] (st) -- (rca);
+  \draw[ar] (det.north west) -- (rca.south east);
+  \draw[ar] (baro) -- (det);
+  \draw[ar] ($(baro.east)+(11mm,0)$) -- node[tag,above]{metrics} (baro.east);
+  \draw[ar] (rca) -- (syn);
+  \draw[ar] (mcp) -- node[tag,above]{\texttt{ask}} (rca);
+  \draw[ar] (mcp.south east) -- node[tag,sloped,above,pos=0.55]{SQL, search} (st.north west);
+
+  \begin{scope}[on background layer]
+    \node[grp,fit=(fp)] (ghot) {};
+    \node[grp,fit=(q)(lr)(llm)] (glearn) {};
+    \node[grp,fit=(det)(baro)] (gdet) {};
+    \node[grp,fit=(mcp)(rca)(syn)] (gexp) {};
+  \end{scope}
+  \node[lbl,anchor=south west] at (ghot.north west) {hot path};
+  \node[lbl,anchor=north west] at (glearn.south west) {online learning (background)};
+  \node[lbl,anchor=north east] at (gdet.south east) {detection};
+  \node[lbl,anchor=south west] at (gexp.north west) {explanation};
+\end{tikzpicture}
+\end{document}

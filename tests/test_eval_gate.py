@@ -10,7 +10,13 @@ from logpipe.eval.gate import collect, compare, run_gate, write_baseline
 
 def _write_results(root: Path, ga: float, fp: int, f1: float) -> None:
     (root / "parsing.json").write_text(
-        json.dumps([{"system": "A", "GA": ga, "PA": 0.5}, {"system": "B", "GA": ga, "PA": 0.7}]),
+        json.dumps(
+            [
+                {"system": "A", "GA": ga, "PA": 0.5},
+                {"system": "B", "GA": ga, "PA": 0.7},
+                {"system": "MacroAvg", "GA": ga, "PA": 0.6},
+            ]
+        ),
         encoding="utf-8",
     )
     (root / "alias.json").write_text(
