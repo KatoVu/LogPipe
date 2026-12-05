@@ -8,15 +8,15 @@ against.
 
 ## What can be scored
 
-logpipe reads **logs only**, so:
+The log RCA reads logs; [BARO](../architecture/metrics.md) reads metrics:
 
-| Suite | Logs? | Usable |
-|---|---|---|
-| RE1 (375 cases) | no, metrics only | ✗ |
-| RE2 (270): cpu, mem, disk, delay, loss, socket faults | yes, but the faults show in metrics | ✗ not reported |
-| RE3 (90): code-level faults F1–F5 | OB and TT; not SS | ✓ the fair test |
+| Suite | Logs? | Log RCA | BARO (metrics) |
+|---|---|---|---|
+| RE1 (375 cases): cpu, mem, disk, delay, loss faults | no, metrics only | ✗ | ✓ |
+| RE2 (270): cpu, mem, disk, delay, loss, socket faults | yes | ✓ but resource faults leave few log traces | ✓ |
+| RE3 (90): code-level faults F1–F5 | OB and TT; not SS | ✓ the fair test | ✓ |
 
-Only the **service level** is scored. The indicator level (`checkoutservice_cpu`) needs metrics.
+Only the **service level** is scored.
 
 ## How a case is answered
 
@@ -46,8 +46,27 @@ flowchart TD
 
 ## Results: RE3-OB
 
-30 cases, Online Boutique, run 2026-11-12. Fault types: F1 9 cases, F2 3, F3/F4/F5 6 each. Root
+30 cases, Online Boutique. Fault types: F1 9 cases, F2 3, F3/F4/F5 6 each. Root
 cause services: `emailservice` 15, `adservice` 9, `cartservice` 3, `currencyservice` 3.
+
+**Current code** (after `settle()`, 25 Nov – 5 Dec):
+
+| setup | AC@1 | AC@3 | Avg@5 | mean time / case | mean cost / case |
+|---|---|---|---|---|---|
+| rules only | 0.40 | 0.40 | 0.56 | 52 s | — |
+| rules + graph from traces | 0.77 | 0.80 | 0.85 | 67 s | — |
+| rules + Gemini | 0.90 | 0.93 | 0.95 | 137 s | web chat, ~13k prompt tokens |
+| **rules + graph from traces + Gemini** | **0.93** | **1.00** | **0.99** | 107 s | web chat, ~13k prompt tokens |
+| Claude Code + MCP, raw tools (4 Dec) | **0.97** | 0.97 | 0.97 | 113 s | $0.19 (200k in / 1.5k out, 10 tool calls) |
+| Claude Code + MCP, with `ask` (4 Dec) | 0.90 | 0.97 | 0.95 | 115 s | $0.17 (172k in / 1.5k out, 10 tool calls) |
+| Claude Code + MCP, raw tools (5 Dec) | 0.87 | 0.87 | 0.88 | 71 s | $0.19 (187k in / 1.5k out, 10 tool calls) |
+
+Claude Code (`claude-opus-5-5`, medium effort, only logpipe's tools) averages 0.91 over its
+three runs, the synthesiser's level at about 15 times the input. Offered `ask`, it never called
+it. The spread (0.87–0.97) is run-to-run variation on the same code.
+
+**Before `settle()`** (12 Nov, enriched with a fixed 3 learner cycles; don't compare with the
+table above):
 
 | setup | AC@1 | AC@3 | AC@5 | Avg@5 | Lift@5 | mean time / case | mean cost / case |
 |---|---|---|---|---|---|---|---|
@@ -60,14 +79,10 @@ cause services: `emailservice` 15, `adservice` 9, `cartservice` 3, `currencyserv
 | **Claude Code + MCP, with `ask`** | **0.87** | 0.87 | 0.90 | **0.88** | 0.64 | 122 s | $0.23 (235k in / 1.4k out tokens, 9 tool calls) |
 | **Claude Code + MCP, raw tools** | **0.90** | 0.90 | 0.90 | **0.90** | 0.66 | 118 s | $0.22 (221k in / 1.4k out, 8.7 tool calls) |
 
-Rerun on 26 Nov with the current code and the [graph from traces](results.md#component-graph):
-rules only 0.77 AC@1 (0.40 without the graph), rules + Gemini 0.93 (0.90 without). The table
-above is from before `settle()` and those changes, so its rows don't compare with these.
-
 Chance@5 is 0.24 for every setup. The Claude Code cost is the API-price figure Claude Code
 reports. The runs used a Claude Code login, not an API key.
 
-**Avg@5 by fault type:**
+**Avg@5 by fault type** (12 Nov runs):
 
 | setup | F1 | F2 | F3 | F4 | F5 |
 |---|---|---|---|---|---|
@@ -95,14 +110,15 @@ Every case is right first, with or without the graph.
    root cause in 15 cases, and the rules never rank it first. They lead with its caller
    `checkoutservice` (9 times) or with `frontend` (6), whose errors are louder and come from more
    lines. The `adservice` cases (9) are all right. F2 (3 cases) is at chance level.
-2. **An LLM on top of the ranking nearly doubles AC@1** (0.40 → 0.70), with the same evidence
+2. **An LLM on top of the ranking more than doubles AC@1** (0.40 → 0.90), with the same evidence
    bundle: Gemini names `emailservice` first in 9 cases where the rules named its caller. It
    reads a checkout error that *says* the email call failed as pointing at the email service,
    which the anomaly × rarity × proximity score, counting lines per service, can't.
-3. **A strong agent with raw tools does best** (0.90), reading ~220k tokens per case against
-   the ~6k-token evidence bundle the synthesizer gets. It reads the logs itself, writes its own SQL, and rarely used `ask` (8 calls over
-   30 cases). On this set `ask` didn't change its accuracy; its value is cheaper context, which a
-   harder or larger system may need more.
+3. **A strong agent reads far more for no gain.** Over three runs Claude Code averages 0.91,
+   the synthesiser's level, reading ~190k tokens per case against the ~13k the synthesiser's
+   five calls read. It reads the logs itself and writes its own SQL; in the current runs it never
+   called `ask` (the 12 Nov run called it 8 times over 30 cases). The ranking matters for the
+   cheap synthesiser, which can't search, more than for a capable agent.
 4. **LogBERT and semantic search make no difference here.** Each case has only ~10 minutes of
    normal logs to train LogBERT on, and the question names a time but no service, so the
    LogBERT surprise and neighbour factors rarely apply.
@@ -121,15 +137,102 @@ Every case is right first, with or without the graph.
    [Component graph results](results.md#component-graph).
 
 !!! warning "Caveats"
-    - Every run above predates `settle()` (`c615e33`): cases were enriched with a fixed 3 learner
-      cycles. Rerun with `FRESH=1` for numbers on the current code.
+    - The 12 Nov table predates `settle()` (`c615e33`): cases were enriched with a fixed 3
+      learner cycles.
     - RCAEval cases hold about 10 minutes of logs before the fault, while the RCA reads 30
       minutes back and builds a 24 h baseline by default. Fitting the window
       (`LOGPIPE_RCA_BEFORE_MINUTES` and the other `LOGPIPE_RCA_*` settings) hasn't been scored.
     - Web-chat Gemini picks its own model, so its runs aren't exactly reproducible; the recorded
       replies are.
-    - One `mcp-raw` case failed and counts as a miss; `mcp+ask`'s AC@5 of 0.90 means 3 answers
-      didn't include the right service at all.
+    - In the 12 Nov runs one `mcp-raw` case failed and counts as a miss; `mcp+ask`'s AC@5 of
+      0.90 means 3 answers didn't include the right service at all. None of the 90 agent cases
+      of 4–5 Dec failed.
+
+## Metrics: BARO
+
+`logpipe eval baro` (`make eval-baro DATASET=re1-ob`) answers each case from its `metrics.csv`
+alone, the way RCAEval's `main.py` runs BARO: a 20-minute window around the injection, memory
+in MB, the `_latency-50` columns dropped. No server, no log replay: seconds per suite, a few
+minutes for `baro-online`.
+The variants:
+
+| variant | change point | scorer |
+|---|---|---|
+| `baro` | the injection time | max robust z (BARO as published) |
+| `baro-median` | the injection time | median robust z after it |
+| **`baro-q70`** | the injection time | **70th percentile** of the robust z after it (logpipe's default) |
+| `baro-detect` | BOCPD on latency/error, as BARO's paper | max |
+| `baro-online` | the **server's own watcher** (`MetricWatch`, default settings) checking every 30 s, opening, following and resolving warnings; scored on the causes of the first warning opened after the injection (else one still open at it), once the case's data is in | q70 |
+| `baro-online-first` | the same warning's causes when it opened | q70 |
+| `mmbaro` | multi-source BARO on metrics + log and trace time series (RE2/RE3) | max |
+
+**Parity.** `baro` ranks the same top five as RCAEval's own `baro()` on every case: 375/375 on
+RE1, 270/270 on RE2 and 90/90 on RE3.
+
+AC@1 / Avg@5, service level, run 2026-12-03 (`baro-online` and `baro-online-first` rerun
+2026-12-04 on 322ade5, where the watcher keeps looking while a warning is open):
+
+| | RE1-OB | RE1-SS | RE1-TT | RE2-OB | RE2-SS | RE2-TT | RE3-OB | RE3-SS | RE3-TT |
+|---|---|---|---|---|---|---|---|---|---|
+| cases | 125 | 125 | 125 | 90 | 90 | 90 | 30 | 30 | 30 |
+| `baro` (= reference) | 0.74 / 0.90 | 0.85 / 0.96 | 0.56 / 0.78 | 0.14 / 0.74 | 0.07 / 0.76 | 0.67 / 0.80 | 0.00 / 0.77 | 0.00 / 0.74 | 0.77 / 0.95 |
+| `baro-detect` | 0.70 / 0.88 | 0.86 / 0.95 | 0.51 / 0.75 | 0.33 / 0.78 | 0.22 / 0.79 | 0.63 / 0.75 | 0.30 / 0.75 | 0.20 / 0.71 | 0.63 / 0.92 |
+| `mmbaro` | — | — | — | 0.17 / 0.76 | 0.07 / 0.76 | 0.70 / 0.81 | 0.00 / 0.77 | 0.00 / 0.74 | 0.77 / 0.95 |
+| `baro-median` | 0.86 / 0.93 | 0.91 / 0.98 | 0.67 / 0.85 | 0.83 / 0.93 | 0.86 / 0.97 | 0.79 / 0.86 | 0.47 / 0.53 | 0.70 / 0.89 | 0.50 / 0.64 |
+| **`baro-q70`** | **0.82 / 0.92** | **0.90 / 0.98** | **0.66 / 0.84** | **0.86 / 0.93** | **0.87 / 0.97** | **0.79 / 0.84** | **0.93 / 0.93** | **0.93 / 0.99** | **0.97 / 0.99** |
+| **`baro-online`** | 0.74 / 0.84 | 0.86 / 0.94 | 0.53 / 0.68 | 0.86 / 0.93 | 0.84 / 0.95 | 0.72 / 0.79 | 0.67 / 0.67 | 0.73 / 0.81 | 0.87 / 0.92 |
+| `baro-online-first` | 0.74 / 0.84 | 0.88 / 0.94 | 0.47 / 0.65 | 0.61 / 0.88 | 0.64 / 0.91 | 0.76 / 0.80 | 0.40 / 0.53 | 0.50 / 0.74 | 0.77 / 0.85 |
+
+AC@1 averaged over the nine suites: `baro` 0.42, `baro-median` 0.73, **`baro-q70` 0.86**,
+`baro-online` 0.76.
+
+The watcher (`baro-online`) at the server's defaults (sensitivity 5, a change must hold 2
+minutes):
+
+| | RE1-OB | RE1-SS | RE1-TT | RE2-OB | RE2-SS | RE2-TT | RE3-OB | RE3-SS | RE3-TT |
+|---|---|---|---|---|---|---|---|---|---|
+| warning opened after the injection | 116 | 120 | 102 | 90 | 89 | 80 | 22 | 25 | 28 |
+| a false alarm still open at the injection | 0 | 0 | 1 | 0 | 0 | 2 | 0 | 0 | 1 |
+| cases with any false alarm before it | 8 | 0 | 3 | 1 | 3 | 13 | 0 | 0 | 5 |
+| cases with a further warning after the first | 23 | 16 | 51 | 36 | 43 | 52 | 5 | 13 | 18 |
+| nothing reported | 9 | 5 | 22 | 0 | 1 | 8 | 8 | 5 | 1 |
+
+A warning opens a median 143 s after the injection (171 s on RE3-TT): the change must hold
+`baro_min_minutes` (2) first.
+
+### Findings
+
+1. **BARO as published is reproduced exactly**: the same top five as RCAEval's code on all 735
+   cases.
+2. **The scorer is the change that matters.** BARO's max picks the series with the single
+   biggest spike after the change. On RE2 that's almost always `redis_diskio` (77 of 90 OB
+   cases), a series that sits near zero, so one burst is a huge z. The median ignores the burst
+   and was chosen first, on RE1; RE2 confirmed it (0.14 → 0.83, 0.07 → 0.86), but RE3 broke it.
+   Code-level faults are intermittent: the root cause is abnormal for part of the time only, so
+   its median barely moves, and RE3-TT fell to 0.50 against the max's 0.77. The 70th percentile
+   (the level a series held for at least 30 % of the time after the change) catches both: a
+   lasting or intermittent fault reaches it, a single spike doesn't. It was picked on all nine
+   suites, so none is held out; anywhere from the 60th to the 80th percentile scores within
+   0.02 of it on every suite, and the median (50th) is where RE3 falls off, so it isn't tuned to
+   one point.
+3. **Rank on 10 minutes either side of the change**, as BARO and RCAEval do, not the whole
+   window. Some RE3 cases start with the previous experiment's fault still showing (carts at
+   630 MB in its first four minutes, the same level the new fault reaches), and with that in the
+   baseline the new fault looks normal; in production an hour-long window can hold an earlier
+   incident the same way. Ranking on the whole window took the watcher's RE3-SS AC@1 to 0.43;
+   this takes it to 0.73.
+4. **Detecting the change costs some accuracy, mostly where faults barely move latency or
+   errors.** The watcher ends within 0.05 of being told the injection time on RE1-SS, RE2-OB and
+   RE2-SS, and stays 0.26 behind on RE3-OB, where code faults left 8 of 30 cases with no change
+   to report. The ranking sharpens while the warning is open: `baro-online-first`, the causes
+   when it opened two minutes in, is up to 0.27 lower than the same warning's final causes.
+5. **False alarms are few at the server's defaults, except on Train Ticket.** RE2-TT opens one
+   before the injection in 13 of 90 cases. Since 322ade5 the watcher keeps looking while a
+   warning is open, leaving out the series it reports, so the fault gets a warning of its own in
+   all but 2 of them (RE2-TT AC@1 0.71 → 0.72, RE3-TT 0.77 → 0.87). The price is more warnings:
+   a further one after the first in up to 58 % of cases (RE2-TT), which the eval counts but
+   doesn't score. A looser setting (sensitivity 3, 30 s hold) raised one before the
+   injection in 70 of the 90 RE2-TT cases.
 
 ## Run it
 

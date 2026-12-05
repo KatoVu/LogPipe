@@ -10,9 +10,7 @@ import pytest
 
 from logpipe.ask.query import Filters
 from logpipe.parsing.frozen_parser import Status
-from logpipe.server.stores.base import level
 from logpipe.server.stores.memory import MemoryReads
-from logpipe.server.stores.mongo import LEVEL_EXPR, MongoCompiler, check
 from logpipe.server.stores.sql import guard_sql
 from logpipe.storage.base import LogRow
 from logpipe.storage.memory import MemoryStore
@@ -193,66 +191,3 @@ def test_sqlite_is_query_only_underneath(store):
     """Even past the guard (a CTE can't write), SQLite itself refuses."""
     with pytest.raises(ValueError):
         store.query("WITH x AS (SELECT 1) INSERT INTO logs (log_id) SELECT 1")
-
-
-def test_mongo_reads_compile_to_checked_pipelines():
-    s = MongoCompiler()
-    f = Filters(services=["db"], levels=["error", "warn"], keywords=["pool.x"], template_ids=[4])
-    for text in (
-        s.rows(f.builder(), T, T + timedelta(hours=1), 200),
-        s.template_counts(f.builder(), T, T + timedelta(hours=1)),
-        s.buckets(f.builder(), T, T + timedelta(hours=1), 60),
-    ):
-        p = json.loads(text)
-        assert check(p) == p
-        match = p[0]["$match"]["$and"]
-        assert match[0] == {
-            "timestamp": {
-                "$gte": {"$date": "2026-11-08T10:00:00Z"},
-                "$lte": {"$date": "2026-11-08T11:00:00Z"},
-            }
-        }
-        assert {"service": {"$in": ["db"]}} in match and {"template_id": {"$in": [4]}} in match
-        assert {"raw_message": {"$regex": r"pool\.x", "$options": "i"}} in match
-        assert {"$expr": {"$in": [LEVEL_EXPR, ["error", "warn"]]}} in match
-
-
-def test_mongo_level_expression_mirrors_reads_level():
-    """LEVEL_EXPR evaluated by a tiny interpreter, against reads.level() on the same lines."""
-    import re
-
-    def ev(node, doc):
-        if isinstance(node, str) and node.startswith("$"):
-            return doc[node[1:]]
-        if not isinstance(node, dict):
-            return node
-        ((op, arg),) = node.items()
-        if op == "$switch":
-            for b in arg["branches"]:
-                if ev(b["case"], doc):
-                    return b["then"]
-            return arg["default"]
-        if op == "$in":
-            return ev(arg[0], doc) in ev(arg[1], doc)
-        if op == "$ifNull":
-            v = ev(arg[0], doc)
-            return v if v is not None else arg[1]
-        if op == "$substrCP":
-            return ev(arg[0], doc)[arg[1] : arg[1] + arg[2]]
-        if op == "$regexMatch":
-            return re.search(arg["regex"], ev(arg["input"], doc)) is not None
-        raise AssertionError(op)
-
-    lines = [
-        ("2026 ERROR x", ()),
-        ("WARN y", ()),
-        ("plain", ()),
-        ("x" * 200 + " ERROR late", ()),
-        ('1.2.3.4 "GET / HTTP/1.1" 503 12', ()),
-        ("java.lang.Exception: boom", ()),
-        ("ok", ("severity:warn",)),
-        ("DEBUG z", ()),
-        ('"GET / HTTP/1.1" 404 1', ()),
-    ]
-    for msg, tags in lines:
-        assert ev(LEVEL_EXPR, {"raw_message": msg, "tags": list(tags)}) == level(msg, tags), msg

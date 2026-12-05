@@ -149,3 +149,108 @@ def events(request: dict) -> list[dict]:
                     }
                 )
     return out
+
+
+def decode_metrics(raw: bytes, content_type: str) -> dict:
+    """An ExportMetricsServiceRequest as OTLP JSON (protobuf is converted to the same shape)."""
+    if content_type.split(";")[0].strip() == PROTOBUF:
+        from opentelemetry.proto.collector.metrics.v1.metrics_service_pb2 import (
+            ExportMetricsServiceRequest,
+        )
+
+        request = ExportMetricsServiceRequest()
+        try:
+            request.ParseFromString(raw)
+        except Exception as error:  # DecodeError and friends
+            raise ValueError(f"not an OTLP ExportMetricsServiceRequest: {error}") from error
+        return MessageToDict(request)
+    try:
+        body = json.loads(raw)
+    except ValueError as error:
+        raise ValueError(f"not JSON: {error}") from error
+    if not isinstance(body, dict) or not isinstance(body.get("resourceMetrics", []), list):
+        raise ValueError('expected an OTLP metrics request: {"resourceMetrics": [...]}')  # noqa: TRY004 - shown as a 400
+    return body
+
+
+CUMULATIVE = {2, "2", "AGGREGATION_TEMPORALITY_CUMULATIVE"}
+
+
+def _number(p: dict) -> float | None:
+    for key in ("asDouble", "asInt"):
+        if key in p:
+            try:
+                return float(p[key])
+            except (TypeError, ValueError):
+                return None
+    return None
+
+
+def metric_points(request: dict) -> list[dict]:
+    """One point per OTLP data point: ``{ts, service, host, name, unit, kind, value, count}``.
+
+    ``kind`` says how to read ``value``: ``gauge`` as it is; ``total`` / ``delta`` a counter
+    (cumulative since ``start`` / over ``start``..``ts``), read as a rate per second; ``hist_total``
+    / ``hist_delta`` a histogram or summary's ``value`` (sum) over ``count``, read as the mean of
+    the interval. Data-point attributes become part of the name (``http.server.duration{route=/x}``),
+    so differently labelled series stay apart. Points without a number are skipped."""
+    out = []
+    for rm in request.get("resourceMetrics") or []:
+        res = _attrs((rm.get("resource") or {}).get("attributes"))
+        host = str(res.get("host.name") or "")
+        service = str(res.get("service.name") or res.get("k8s.container.name") or host or "unknown")
+        for sm in rm.get("scopeMetrics") or []:
+            for m in sm.get("metrics") or []:
+                name, unit = str(m.get("name") or ""), str(m.get("unit") or "")
+                if not name:
+                    continue
+                for field, body in m.items():
+                    if field not in (
+                        "gauge",
+                        "sum",
+                        "histogram",
+                        "summary",
+                        "exponentialHistogram",
+                    ):
+                        continue
+                    total = body.get("aggregationTemporality") in CUMULATIVE
+                    monotonic = bool(body.get("isMonotonic"))
+                    for p in body.get("dataPoints") or []:
+                        ts = int(p.get("timeUnixNano") or 0) / 1e9
+                        start = int(p.get("startTimeUnixNano") or 0) / 1e9
+                        if not ts:
+                            continue
+                        attrs = _attrs(p.get("attributes"))
+                        point_host = str(attrs.pop("host.name", "") or host)
+                        label = ",".join(f"{k}={attrs[k]}" for k in sorted(attrs))
+                        if field in ("gauge", "sum"):
+                            value, count = _number(p), None
+                            kind = (
+                                "gauge"
+                                if field == "gauge" or not monotonic
+                                else "total"
+                                if total
+                                else "delta"
+                            )
+                        else:
+                            try:
+                                value, count = float(p.get("sum") or 0), float(p.get("count") or 0)
+                            except (TypeError, ValueError):
+                                continue
+                            kind = "hist_total" if total or field == "summary" else "hist_delta"
+                        if value is None:
+                            continue
+                        out.append(
+                            {
+                                "ts": ts,
+                                "start": start,
+                                "service": service,
+                                "host": point_host,
+                                "name": f"{name}{{{label}}}" if label else name,
+                                "unit": unit,
+                                "kind": kind,
+                                "value": value,
+                                "count": count,
+                            }
+                        )
+    return out

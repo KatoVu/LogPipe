@@ -7,7 +7,7 @@ import { Card, Empty, Loading, Meter, PageHead, TimeAgo, fmt, sourceLabel } from
 import { TemplatePicker } from "../rules";
 import { AutoTemplates } from "./Review";
 
-const WARNING_TAGS: Record<Warning["kind"], string> = { new_source: "Source", novel_template: "Template", volume: "Volume", ingestion: "Ingestion" };
+const WARNING_TAGS: Record<Warning["kind"], string> = { new_source: "Source", novel_template: "Template", volume: "Volume", ingestion: "Ingestion", metrics: "Metrics" };
 
 function Item({ tag, tone = "", title, children, actions }: {
   tag: string; tone?: string; title: ReactNode; children?: ReactNode; actions?: ReactNode;

@@ -4,9 +4,9 @@ Two layers, each behind an interface:
 
 | Layer | Interface | Backends | Used by |
 |---|---|---|---|
-| **Write path** | `storage/base.py:LogStore` | `MemoryStore`, `ClickHouseStore`, `MongoStore` | pipeline, worker back-fill, detector alerts |
-| **Read path** | `server/stores/base.py:StoreReads` + `Compiler` | `MemoryReads` (SQLite copy), `ClickHouseReads`, `MongoReads` | UI, Query builder, Ask/RCA, MCP |
-| **Control plane** | `server/control.py:ControlStore` | in memory, ClickHouse `control_docs`, MongoDB | agents, keys, streams, jobs, drafts, plans, settings |
+| **Write path** | `storage/base.py:LogStore` | `MemoryStore`, `ClickHouseStore` | pipeline, worker back-fill, detector alerts |
+| **Read path** | `server/stores/base.py:StoreReads` + `Compiler` | `MemoryReads` (SQLite copy), `ClickHouseReads` | UI, Query builder, Ask/RCA, MCP |
+| **Control plane** | `server/control.py:ControlStore` | in memory, ClickHouse `control_docs` | agents, keys, streams, jobs, drafts, plans, settings |
 
 ## Rows: versioned upserts
 
@@ -21,8 +21,7 @@ ORDER BY (device_id, timestamp, log_id);
 ```
 
 A back-fill inserts the same `log_id` and sort key with a higher `version` (the registry
-version that resolved it). ClickHouse reads use `FINAL`, MongoDB keeps one document per
-`log_id` (`_id = log_id`, replaced only by an equal or higher version), and the memory store mimics
+version that resolved it). ClickHouse reads use `FINAL`, and the memory store mimics
 ReplacingMergeTree in Python. Redelivered Kafka batches and repeated back-fills are therefore
 no-ops. `device_id` holds the agent's host.
 
@@ -47,20 +46,19 @@ The read path gives each backend one adapter with two jobs:
 - **UI reads**: Log Explorer pages, facets, histograms, `between()`, template samples, the
   learning jobs' samples.
 - **Compiler**: the visual builder's spec and Ask's reads become SQL (ClickHouse, or SQLite over a
-  read-only copy of the memory store, cached until the next insert) or a MongoDB aggregation
-  pipeline (allowed stages only).
+  read-only copy of the memory store, cached until the next insert).
 
-Levels are computed, not stored, from one rule table written in the regex subset Python, RE2
-and PCRE share, so every backend agrees.
+Levels are computed, not stored, from one rule table written in the regex subset Python and RE2
+share, so every backend agrees.
 
 ## Choosing a backend
 
-| | memory | ClickHouse | MongoDB |
-|---|---|---|---|
-| Setup | none | `make docker-up` | `--profile mongo` ([guide](../guides/mongodb.md)) |
-| Survives restart | no (only `--data-dir`) | yes | yes |
-| Query p95 / percentiles | SQLite | native | `$percentile` |
-| Read-only guard | SQLite `query_only` on a copy | `readonly=2` + RO user + table-function block | `check()` + RO URI |
-| Ingest measured (`logpipe eval throughput`) | ~10k lines/s (one core, GIL-bound) | ~5k lines/s, insert p99 ~55 ms | — |
+| | memory | ClickHouse |
+|---|---|---|
+| Setup | none | `make docker-up` |
+| Survives restart | no (only `--data-dir`) | yes |
+| Query p95 / percentiles | SQLite | native |
+| Read-only guard | SQLite `query_only` on a copy | `readonly=2` + RO user + table-function block |
+| Ingest measured (`logpipe eval throughput`) | 5k lines/s sustained, ~7.6k peak (one core, GIL-bound; 2026-12-04) | not remeasured on current code |
 
 To add a backend, see [Replacing components](../guides/replace-components.md#a-storage-backend).

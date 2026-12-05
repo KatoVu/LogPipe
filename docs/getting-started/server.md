@@ -1,8 +1,9 @@
 # Set up the server
 
-The server takes in logs from agents (and from anything that sends OTLP/HTTP to `POST /v1/logs`),
-runs the operator UI and API on port 8080 and trains a LogBERT model per stream. It stores data in
-ClickHouse by default, or in MongoDB. You can run the image we ship or build it from source.
+The server takes in logs from agents (and from anything that sends OTLP/HTTP to `POST /v1/logs`)
+and service metrics (`POST /v1/metrics`), runs the operator UI and API on port 8080 and trains a
+LogBERT model per stream. It stores data in
+ClickHouse. You can run the image we ship or build it from source.
 
 Either way, start with the repository and a `.env`:
 
@@ -28,7 +29,6 @@ track files → sample size → streams → review templates → train).
 | Want | Run |
 |---|---|
 | Also a demo log generator and an agent | `docker compose --profile platform up -d` |
-| MongoDB instead of ClickHouse | `docker compose --profile platform-mongo up -d` |
 | Build the image from your checkout | add `--build` |
 
 **Your own ClickHouse.** Run the image on its own and point it at your ClickHouse. The `-e`
@@ -60,7 +60,7 @@ from `.env`. Useful flags:
 
 | Flag | Default | |
 |---|---|---|
-| `--store` | `memory` | `clickhouse` or `mongodb` to keep data across restarts |
+| `--store` | `memory` | `clickhouse` to keep data across restarts |
 | `--port` / `--host` | `8080` / `0.0.0.0` | |
 | `--data-dir` | `artifacts/server` | registry and per-stream models |
 | `--llm` | `LLM_BACKEND` | masks, key names and alias checks |
@@ -70,7 +70,7 @@ For UI work, run `cd web && npm run dev`. It serves on :5173 and proxies `/api` 
 ## Admin password
 
 If `LOGPIPE_ADMIN_PASSWORD` is unset, a new server starts with the password `changeme` and stores
-its hash in the store (ClickHouse or MongoDB). The first login with it opens only a **Set a new
+its hash in the store (ClickHouse). The first login with it opens only a **Set a new
 password** screen: until it changes, every other `/api` route answers 403 (agents' API keys still work). You can change it under **Settings → Password & session**.
 If you forget it, set `LOGPIPE_ADMIN_PASSWORD` and restart: a password from the environment always
 wins.

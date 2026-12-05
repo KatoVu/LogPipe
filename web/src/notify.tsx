@@ -50,7 +50,7 @@ export function useNotifications(todo?: number, links?: number) {
   const jobs = usePoll<{ jobs: Job[] }>("/api/jobs", 3000).data?.jobs;
   const metricAlerts = usePoll<{ alerts: MetricAlert[] }>("/api/system/alerts", 10000).data?.alerts;
   const volume = usePoll<{ warnings: Warning[] }>("/api/warnings", 10000).data?.warnings
-    .filter((w) => w.status === "open" && (w.kind === "volume" || w.kind === "ingestion"));
+    .filter((w) => w.status === "open" && (w.kind === "volume" || w.kind === "ingestion" || w.kind === "metrics"));
   const seenVolume = useRef<Set<string> | null>(null);
   const seenMetric = useRef<Set<string> | null>(null);
   const seenIncidents = useRef<Set<string> | null>(null);
@@ -88,7 +88,8 @@ export function useNotifications(todo?: number, links?: number) {
     volume.forEach((w, i) => {
       if (seenVolume.current!.has(keys[i])) return;
       seenVolume.current!.add(keys[i]);
-      push({ id: `vol-${keys[i]}`, title: w.title, body: w.detail, tone: "bad", to: "/alerts" }, true, true);
+      push({ id: `vol-${keys[i]}`, title: w.title, body: w.detail, tone: "bad",
+        to: w.kind === "metrics" ? `/metrics?change=${encodeURIComponent(w.id)}` : "/alerts" }, true, true);
     });
   }, [volume?.map((w) => `${w.id}@${w.first_seen}`).join()]); // eslint-disable-line react-hooks/exhaustive-deps
 

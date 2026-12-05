@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/jakekato/logpipe/agent/internal/config"
+	"github.com/jakekato/logpipe/agent/internal/metrics"
 	"github.com/jakekato/logpipe/agent/internal/process"
 	"github.com/jakekato/logpipe/agent/internal/ship"
 	"github.com/jakekato/logpipe/agent/internal/source"
@@ -156,6 +157,9 @@ func runOnce(parent context.Context, cfg *config.Config, version string, started
 	heartbeat()
 	kick := make(chan struct{}, 1)
 	go waitRemote(srcCtx, client, cfg, kick)
+	if cfg.MetricsEnabled() {
+		go metrics.Run(srcCtx, client, cfg.Hostname)
+	}
 	reload := false
 loop:
 	for {

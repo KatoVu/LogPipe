@@ -1,37 +1,49 @@
 # Results
 
-Latest full run of `make eval` (`artifacts/eval/REPORT.md`), offline LLM unless stated. The
-nightly gate's committed baseline (`eval/baseline.json`, reduced settings) is at the end.
+Component benchmarks rerun on 4–5 Dec 2026 on commit 3806bfd (`make eval` settings, offline LLM,
+a 4-core i5-8250U laptop); detection repeated over LogBERT training seeds. Older single runs
+(12 Nov) are superseded. The nightly gate's committed baseline (`eval/baseline.json`, reduced
+settings) is at the end.
 
 ## Parsing: Loghub-2k
 
-GA = grouping accuracy, PA = parsing accuracy (DeepParse's metrics). *logpipe* uses offline
-masks, Drain depth 5 and similarity 0.4; *+tuned* grid-searches depth and similarity per system
-on ground truth. Holdout coverage needs no labels: the share of the newest 20 % of lines a
-registry mined from the older 80 % resolves without going PENDING.
+GA = grouping accuracy, PA = parsing accuracy (DeepParse's metrics). *DeepParse* is Drain with
+DeepParse's offline masks; *logpipe* adds its own masks and bucket keys, Drain depth 5 and
+similarity 0.4. *Split-half tuned* picks depth and similarity per system on one half of its
+labelled lines and scores the other half (both ways, averaged), so it never sees the labels it
+is scored on. Holdout coverage needs no labels: the share of the newest 20 % of lines a registry
+mined from the older 80 % resolves without going PENDING.
 
-| system | GA DeepParse | GA logpipe | GA +tuned | PA DeepParse | PA logpipe | PA +tuned | holdout coverage |
-|---|---|---|---|---|---|---|---|
-| Apache | 1.0 | 1.0 | 1.0 | 0.694 | 1.0 | 0.694 | 1.0 |
-| BGL | 0.833 | 0.955 | 0.974 | 0.817 | 0.548 | 0.914 | 0.49 |
-| HDFS | 0.998 | 0.158 | 0.998 | 0.223 | 0.389 | 0.223 | 0.995 |
-| HPC | 0.882 | 0.888 | 0.906 | 0.882 | 0.896 | 0.882 | 0.63 |
-| Hadoop | 0.685 | 0.987 | 0.961 | 0.105 | 0.394 | 0.378 | 1.0 |
-| HealthApp | 0.903 | 1.0 | 0.903 | 0.766 | 0.982 | 0.764 | 0.948 |
-| Linux | 0.172 | 0.178 | 0.693 | 0.156 | 0.161 | 0.219 | 0.71 |
-| Mac | 0.788 | 0.799 | 0.802 | 0.494 | 0.476 | 0.450 | 0.898 |
-| OpenSSH | 0.489 | 0.489 | 0.940 | 0.481 | 0.253 | 0.721 | 0.998 |
-| OpenStack | 0.481 | 0.256 | 0.502 | 0.244 | 0.224 | 0.244 | 1.0 |
-| Proxifier | 0.026 | 0.001 | 0.001 | 0.0 | 0.0 | 0.0 | 0.935 |
-| Spark | 0.970 | 1.0 | 1.0 | 0.682 | 0.869 | 0.682 | 1.0 |
-| Thunderbird | 0.637 | 0.674 | 0.677 | 0.432 | 0.338 | 0.338 | 0.998 |
-| Zookeeper | 0.988 | 0.989 | 0.989 | 0.669 | 0.671 | 0.670 | 0.993 |
-| **macro** | **0.703** | **0.669** | **0.810** | **0.474** | **0.514** | **0.513** | **0.900** |
+| system | GA DeepParse | GA logpipe | GA split-half tuned | PA DeepParse | PA logpipe | holdout coverage |
+|---|---|---|---|---|---|---|
+| Apache | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| BGL | 0.964 | 0.964 | 0.962 | 0.958 | 0.961 | 0.490 |
+| HDFS | 0.998 | 0.998 | 0.998 | 0.647 | 0.647 | 0.993 |
+| HPC | 0.887 | 0.887 | 0.905 | 0.906 | 0.898 | 0.630 |
+| Hadoop | 0.986 | 0.986 | 0.988 | 0.380 | 0.380 | 1.000 |
+| HealthApp | 1.000 | 1.000 | 1.000 | 0.873 | 0.991 | 0.948 |
+| Linux | 0.178 | 0.178 | 0.863 | 0.344 | 0.344 | 0.710 |
+| Mac | 0.800 | 0.800 | 0.816 | 0.575 | 0.522 | 0.900 |
+| OpenSSH | 0.488 | 0.488 | 0.877 | 0.706 | 0.706 | 0.998 |
+| OpenStack | 0.979 | 0.979 | 0.978 | 0.432 | 0.432 | 1.000 |
+| Proxifier | 0.025 | 0.025 | 0.265 | 0.015 | 0.015 | 0.932 |
+| Spark | 1.000 | 1.000 | 1.000 | 0.899 | 0.899 | 1.000 |
+| Thunderbird | 0.958 | 0.958 | 0.957 | 0.920 | 0.809 | 0.998 |
+| Zookeeper | 0.989 | 0.989 | 0.988 | 0.989 | 0.989 | 0.995 |
+| **macro** | **0.804** | **0.804** | **0.900** | **0.689** | **0.685** | **0.899** |
 
-**Reading it.** Default parameters lose to DeepParse on HDFS and OpenStack; tuning recovers both
-and wins on Linux and OpenSSH by wide margins. Proxifier fails for every configuration here. The
-tuned parameters are per system, which is what `calibrate --tune` does on a deployment's own
-labelled sample.
+Other settings (macro GA): one depth/similarity pair chosen on the other 13 systems 0.823; tuned
+on the scored labels themselves 0.909 (an upper bound only). Default parameters on the same
+halves as split-half: 0.827, so per-system tuning adds 0.07.
+
+**Reading it.** With default parameters logpipe's parser matches DeepParse; its extra masks are
+neutral on Loghub. Tuning per system pays on Linux (0.18 → 0.86) and OpenSSH (0.49 → 0.88), and
+one setting for all systems doesn't (0.823), which is why `calibrate --tune` tunes on each
+deployment's own labelled sample. Proxifier stays unparsed.
+
+Sources: `artifacts/eval/paper-2026-12-04/parsing.json` (`logpipe eval parsing --no-tune`), the
+depth × similarity grid on split halves in the SCI-2027 paper's data folder. The earlier table here
+(macro 0.669 / 0.703, run before the Loghub normalisation fix) did not reproduce.
 
 ## Alias decisions
 
@@ -49,55 +61,54 @@ distinction anomaly detection depends on. Hence the asymmetric default.
 ## IoT fleet, end to end
 
 Synthetic fleet (`logpipe gen-iot`) with a firmware rollout that changes formats mid-test and
-injected anomalies of five kinds. 54,618 test events.
+injected anomalies of five kinds. 54,618 test events. Same fleet (seed 7) every run; F1 over five
+LogBERT training seeds (1234, 1–4):
 
-| variant | P | R | F1 | FP reasons | PENDING at end | resolve lag p50 | LLM calls |
-|---|---|---|---|---|---|---|---|
-| **full** | 0.532 | 0.583 | **0.556** | sequence 234, novelty 479 | 0 | 258 s | 13 |
-| no fleet suppression | 0.234 | 0.609 | 0.338 | sequence 133, novelty 2597 | 0 | 258 s | 12 |
-| mask unknowns (original LogBERT) | 0.212 | 0.349 | 0.264 | sequence 1728 | 0 | 258 s | 13 |
-| no enrichment | 0.218 | 0.614 | 0.321 | sequence 234, novelty 2879 | 4975 | — | 0 |
+| variant | F1 mean ± s.d. | range | FP reasons | PENDING at end | LLM calls |
+|---|---|---|---|---|---|
+| **full** | **0.534 ± 0.031** | 0.485–0.561 | sequence 308–863, novelty 435 | 0 | 13 |
+| no fleet suppression | 0.322 ± 0.003 | 0.318–0.325 | sequence 308–863, novelty 2,879 | 0 | 13 |
+| mask unknowns (original LogBERT) | 0.261 ± 0.011 | 0.248–0.276 | sequence only | 0 | 13 |
+| no enrichment | 0.322 ± 0.003 | 0.318–0.325 | sequence 308–863, novelty 2,879 | 4,975 | 0 |
 
-Recall by anomaly kind (full): new event **1.0**, reorder 0.74, missing 0.65, stuck 0.53,
-burst 0.26. Parse latency: p50 31.8 µs, p90 40.8, p99 68.1, max 581 µs; 416 lines/s end to end
-including LogBERT training cycles and learning.
+Recall by anomaly kind (full, every seed): new event **1.0**, reorder 0.73, missing 0.65, stuck
+0.54–0.60, burst 0.25. Resolve lag p50 258 s. Parse latency on an otherwise idle laptop: p50
+60 µs, p99 126 µs.
 
 **Reading it.** Each component pays for itself: without online learning, 4,975 lines stay
 PENDING and every firmware-2 event is "novel"; without fleet suppression, the rollout floods
-novelty alerts; masking unknowns (the original blueprint) loses most real anomalies. Bursts are
-the weak spot, plausibly because a burst of *familiar* events changes rates more than order.
+novelty alerts. The two give exactly the same alerts, since both make every new-firmware event
+novel. Masking unknowns (the original blueprint) loses most real anomalies. Only LogBERT's
+sequence false positives move with the seed; the seed used alone before (1234) was the worst of
+five. Bursts are the weak spot, plausibly because a burst of *familiar* events changes rates
+more than order.
+
+Sources: `artifacts/eval/paper-2026-12-04/iot/` (seed 1234), `paper-2026-12-05/seed-{1..4}/iot/`.
 
 ## LogBERT: HDFS and BGL
 
-Thresholds tuned on a validation split. *Oracle* is LogBERT's original protocol (tuned on the
-test set), shown for comparison.
+Thresholds tuned on a validation split. F1 on the test split, mean ± s.d. over three LogBERT
+training seeds (1234, 1, 2), 30 epochs with early stopping.
 
-=== "BGL"
+| unknowns | novelty | BGL F1 | HDFS F1 |
+|---|---|---|---|
+| unk | on | **0.974 ± 0.008** | **0.851 ± 0.045** |
+| unk | off | 0.883 ± 0.010 | 0.730 ± 0.055 |
+| mask | off | 0.383 ± 0.008 | 0.729 ± 0.054 |
+| drop | off | 0.396 ± 0.003 | 0.671 ± 0.060 |
 
-    1,146 train / 1,425 normal + 578 abnormal test sequences; vocab 148; 13 epochs in 666 s.
-    Unknown templates: 0.6 % of normal test lines, 69 % of abnormal ones.
-
-    | unknowns | novelty | P | R | F1 (val-tuned) | F1 (oracle) |
-    |---|---|---|---|---|---|
-    | unk | on | 0.935 | 0.971 | **0.953** | 0.954 |
-    | unk | off | 0.869 | 0.869 | 0.869 | 0.878 |
-    | mask | on | 0.935 | 0.971 | 0.953 | 0.954 |
-    | mask | off | 0.691 | 0.282 | 0.401 | 0.401 |
-    | drop | off | 0.678 | 0.270 | 0.386 | 0.386 |
-
-=== "HDFS"
-
-    8,000 train / 10,000 normal + 1,001 abnormal test sessions; vocab 20; 30 epochs in 189 s.
-
-    | unknowns | novelty | P | R | F1 (val-tuned) | F1 (oracle) |
-    |---|---|---|---|---|---|
-    | unk | on | 0.970 | 0.683 | **0.802** | 0.802 |
-    | unk | off | 0.963 | 0.514 | 0.670 | 0.670 |
-    | mask | off | 0.963 | 0.513 | 0.669 | 0.669 |
-    | drop | off | 0.957 | 0.443 | 0.605 | 0.605 |
+Masking with novelty on scores the same as `unk` with novelty on. BGL: 1,146 train / 1,425 normal
++ 578 abnormal test sequences, vocab 148; unknown templates are 69 % of an abnormal test sequence
+and none of a normal one. HDFS: 8,000 train / 10,000 normal + 1,001 abnormal test sessions, vocab
+20; unknown templates are 2 % of an abnormal session. The oracle protocol (thresholds tuned on
+the test set, as LogBERT's paper does) differs by at most 0.011.
 
 **Reading it.** On BGL most anomalies contain templates never seen in training, which is
-exactly what masking hides (F1 0.40) and the novelty signal catches (0.95).
+exactly what masking hides (F1 0.38) and the novelty signal catches (0.97). On HDFS novelty adds
+0.11–0.13 with every seed, while the seed alone moves HDFS F1 by up to 0.09: compare runs of the
+same seed, or averages.
+
+Sources: `artifacts/eval/paper-2026-12-04/{bgl,hdfs}/`, `paper-2026-12-05/seed-{1,2}/{bgl,hdfs}/`.
 
 ## RCA on injected faults (synthetic)
 
@@ -119,23 +130,39 @@ this is a fit, not a held-out score. That's why the RCAEval results below matter
 
 ## RCA on RCAEval (real testbeds)
 
-[Full page →](rcaeval.md). RE3-OB, 30 code-level faults on Online Boutique:
+[Full page →](rcaeval.md). RE3-OB, 30 code-level faults on Online Boutique, all on code after
+`settle()`:
 
-| setup | AC@1 | AC@3 | Avg@5 |
-|---|---|---|---|
-| rules only | 0.40 | 0.40 | 0.56 |
-| rules + Gemini (web) | 0.70 | 0.77 | 0.81 |
-| Claude Code over MCP, with `ask` | 0.87 | 0.87 | 0.88 |
-| Claude Code over MCP, raw tools | 0.90 | 0.90 | 0.90 |
-| rules + graph from traces (26 Nov) | 0.77 | 0.80 | 0.85 |
-| rules + graph from traces + Gemini (26 Nov) | 0.93 | 1.00 | 0.99 |
+| setup | AC@1 | AC@3 | Avg@5 | cost per case |
+|---|---|---|---|---|
+| rules only | 0.40 | 0.40 | 0.56 | — |
+| rules + graph from traces (26 Nov) | 0.77 | 0.80 | 0.85 | — |
+| rules + Gemini (web, 25 Nov) | 0.90 | 0.93 | 0.95 | ~13k prompt tokens |
+| rules + graph from traces + Gemini (26 Nov) | **0.93** | **1.00** | **0.99** | ~13k prompt tokens |
+| Claude Code over MCP, 3 runs (4–5 Dec) | 0.91 (0.87–0.97) | 0.93 | 0.93 | ~190k input tokens, $0.19, 10 tool calls |
 
-The first four rows were run on 12 Nov, before `settle()` and later RCA changes; compare the
-26 Nov rows with the [component graph](#component-graph) runs of the same day, not with them.
+The three Claude Code runs (`claude-opus-5-5`, medium effort, only logpipe's tools) scored 0.97,
+0.90 and 0.87; one was also offered `ask` and never called it. The agent matches the synthesiser
+at about 15 times its input. The older table (12 Nov: Gemini 0.70, Claude Code 0.87–0.90)
+predates `settle()`.
 
 **Held out**: RE3-TT, 30 code faults on Train Ticket, run 27 Nov, nothing tuned on it. Rules +
 graph from traces + Gemini: AC@1 1.00, AC@3 1.00, AC@5 1.00, Avg@5 1.00
 ([details](rcaeval.md#results-re3-tt)).
+
+## Root cause from metrics: BARO on RCAEval
+
+[Full page →](rcaeval.md#metrics-baro). AC@1, service level, metrics only:
+
+| | RE1-OB | RE1-SS | RE1-TT | RE2-OB | RE2-SS | RE2-TT | RE3-OB | RE3-SS | RE3-TT |
+|---|---|---|---|---|---|---|---|---|---|
+| BARO (reference code, injection time given) | 0.74 | 0.85 | 0.56 | 0.14 | 0.07 | 0.67 | 0.00 | 0.00 | 0.77 |
+| logpipe's scorer (injection time given) | **0.82** | **0.90** | **0.66** | **0.86** | **0.87** | **0.79** | **0.93** | **0.93** | **0.97** |
+| logpipe server, detecting the change itself | 0.74 | 0.86 | 0.53 | **0.86** | 0.84 | 0.72 | 0.67 | 0.73 | 0.87 |
+
+Averaged over the nine suites: 0.42 for BARO as published, 0.86 for logpipe's scorer, 0.76 for
+the server finding the change on its own (rerun 4 Dec after 322ade5: the watcher keeps looking
+while a warning is open).
 
 ## Component graph
 

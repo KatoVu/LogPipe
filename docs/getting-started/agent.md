@@ -285,3 +285,17 @@ buffer behave) is in
     Anything that sends OTLP/HTTP logs works too: point an OpenTelemetry Collector's `otlphttp`
     exporter at `http://<server>:8080/v1/logs` with the header `X-API-Key: lp_xxx`
     ([details](../agent-platform.md#intake-api-agents)).
+
+## Metrics
+
+The agent also sends the host's CPU, memory, network and disk, and each Docker container's CPU,
+memory and network (named by its Compose service, else the container name), every 10 seconds to
+`POST /v1/metrics`. They show on the **Metrics** page, where
+[BARO](../architecture/metrics.md) watches them for a change and names the service it started in.
+In the container image, mount the host's `/proc` at `/host/proc` (read-only) to get the host's
+numbers rather than the container's. `metrics: false` in `agent.yaml` turns it off.
+
+Your services' own metrics (request latency, errors, queue depth) matter most: BARO watches the
+latency and error series to know *when* something broke. Send them from any OpenTelemetry SDK or
+Collector to `http://<server>:8080/v1/metrics` with the same `X-API-Key` header; give each a
+`service.name`.

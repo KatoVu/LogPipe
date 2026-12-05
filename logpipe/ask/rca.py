@@ -627,6 +627,7 @@ def rank(
     edges = rows_of(done, outputs, Around.GRAPH, GraphRow)
     lift_dependencies(cands, edges, anchor, ctx)
     lift_broken_calls(cands, edges, ctx)
+    notes += lift_metrics(cands, anchor, ctx)
     # precursors: new lines just before the strongest one
     if cands and cands[0].score >= cfg.strong:
         lead = cands[0]
@@ -780,6 +781,30 @@ def lift_broken_calls(cands: list[Candidate], edges: list[GraphRow], ctx: Ctx) -
                 c.score = round(c.score * factor, 4)
                 c.why += f"; {e.src} -> {e.dst}: {why}"
     cands.sort(key=lambda c: (-round(c.score, 2), c.first))
+
+
+def lift_metrics(cands: list[Candidate], anchor: Anchor, ctx: Ctx) -> list[str]:
+    """BARO's ranking from the services' metrics: the candidates of its top three services are
+    multiplied by 1 + weight / rank. Returns a note saying what the metrics showed."""
+    weight = ctx.rca.metrics_weight
+    found = ctx.metrics(anchor.at) if weight else None
+    if not found or not found["causes"]:
+        return []
+    top = found["causes"][0]
+    lead = {svc: n for n, svc in enumerate(found["services"][:3], 1)}
+    for c in cands:
+        if (n := lead.get(c.service or "")) is not None:
+            factor = 1 + weight / n
+            c.dependency = round(c.dependency * factor, 3)
+            c.score = round(c.score * factor, 4)
+            c.why += f"; its metrics changed #{n} most (BARO, from {found['change_at'][11:19]} UTC)"
+    cands.sort(key=lambda c: (-round(c.score, 2), c.first))
+    note = (
+        f"metrics: {top['service']} {top['name']} rose most ({top['before']:g} -> "
+        f"{top['peak']:g} {top['unit']}) after {found['change_at'][11:19]} UTC; "
+        f"services by BARO: {', '.join(found['services'][:5])}"
+    )
+    return [note]
 
 
 def graph_links(edges: list[GraphRow], done: Round, outputs: dict, ctx: Ctx) -> list[GraphLink]:

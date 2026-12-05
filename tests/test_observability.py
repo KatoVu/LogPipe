@@ -112,4 +112,4 @@ def test_apm_patches_only_when_asked(monkeypatch, tmp_path):
     Datadog(DatadogSettings(log_file=tmp_path / "a.jsonl"))
     assert calls == []
     Datadog(DatadogSettings(log_file=tmp_path / "b.jsonl", apm=True))
-    assert calls and calls[0]["fastapi"] and calls[0]["pymongo"]
+    assert calls and calls[0]["fastapi"] and calls[0]["httpx"]

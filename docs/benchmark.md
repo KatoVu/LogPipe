@@ -10,5 +10,8 @@ with `--store clickhouse` (a throwaway database), insert latency. Results go to
 `artifacts/bench/*.json`, or for UI runs to `control_docs`, so runs can be compared. Anomaly
 models are not loaded, so detector scoring is not in the numbers.
 
-On an 8-core laptop the memory store sustained 10k lines/s, about one core, which is the GIL
-bound of one Python process. ClickHouse sustained 5k with an insert p99 of about 55 ms.
+On an 8-thread laptop (i5-8250U, 4 Dec 2026, commit 3806bfd) the memory store sustained 5k lines/s
+and fell behind at 10k, where it peaked at about 7.6k lines/s on one core (CPU 99.6 %), the GIL
+bound of one Python process. An earlier run reported 10k sustained; it did not reproduce on
+current code. ClickHouse has not been remeasured since (it sustained 5k with an insert p99 of
+about 55 ms on older code).

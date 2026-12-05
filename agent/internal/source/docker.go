@@ -27,6 +27,23 @@ func DockerSocket() string {
 	return "/var/run/docker.sock"
 }
 
+// DockerGet decodes the Engine API's answer to GET path (e.g. /containers/json).
+func DockerGet(ctx context.Context, path string, v any) error {
+	req, _ := http.NewRequestWithContext(ctx, "GET", "http://docker"+path, nil)
+	resp, err := engine().Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return fmt.Errorf("docker: %s", resp.Status)
+	}
+	return json.NewDecoder(resp.Body).Decode(v)
+}
+
+// one client for DockerGet, so its connections are reused
+var engine = sync.OnceValue(dockerClient)
+
 func dockerClient() *http.Client {
 	sock := DockerSocket()
 	return &http.Client{Transport: &http.Transport{

@@ -6,6 +6,11 @@ template sequence is regular and LogBERT learns it. (Rare variants inside normal
 flagged too: with a 20-line window a single unexpected line moves the miss ratio a lot.)
 :meth:`ShopGenerator.incident` switches to a payment-gateway outage: retries piling up, timeouts,
 failed orders with Java stack traces and an exhausted database pool, which breaks that sequence.
+
+:meth:`ShopGenerator.metrics` is what each service's OpenTelemetry SDK would export every few
+seconds: CPU, memory, request duration, errors and requests. :meth:`ShopGenerator.slow_db` makes
+Postgres CPU-bound: its queries slow down and the API and nginx wait on them, but nothing logs an
+error, so only the metrics (and BARO on them) show where it started.
 """
 
 from __future__ import annotations
@@ -241,6 +246,9 @@ class ShopGenerator:
         self.topology = topology
         self.rng = random.Random(seed)
         self.incident_until = 0.0
+        self.slow_db_until = 0.0
+        self._mrng = random.Random(seed + 1)  # metrics noise; the log lines keep their own stream
+        self._exported = time.time()
         self.inventory = False
         # shop-api v2.1: checkouts carry the customer's currency (a constant becomes a variable) and
         # "payment … authorized" reads "payment … approved" (same event, new wording)
@@ -532,6 +540,117 @@ class ShopGenerator:
 
     def incident(self, seconds: float = 60) -> None:
         self.incident_until = time.monotonic() + seconds
+
+    def slow_db(self, seconds: float = 240) -> None:
+        self.slow_db_until = time.monotonic() + seconds
+
+    def metrics(self, now: float | None = None) -> dict:
+        """One OTLP ``ExportMetricsServiceRequest`` (JSON) for the interval since the last call:
+        per service ``process.cpu.utilization`` (0-1), ``process.memory.usage`` (bytes),
+        ``http.server.request.duration`` (a delta histogram, seconds), ``http.server.errors`` and
+        ``http.server.requests`` (delta counters); Postgres reports its query duration instead."""
+        now = time.time() if now is None else now
+        start, self._exported = self._exported, now
+        span = max(now - start, 1e-3)
+        r, mono = self._mrng, time.monotonic()
+        outage, slow = mono < self.incident_until, mono < self.slow_db_until
+        rps = self.rate * span
+        # service -> cpu %, memory MB, request ms, errors/s
+        shape = {
+            "nginx": (8.0, 60.0, 120.0, 0.0),
+            "shop-api": (35.0, 512.0, 110.0, 0.0),
+            "postgres": (20.0, 300.0, 2.0, 0.0),
+        }
+        if self.inventory:
+            shape["inventory"] = (12.0, 90.0, 20.0, 0.0)
+        if outage:  # the gateway hangs: requests time out, retries burn CPU
+            shape["nginx"] = (9.0, 60.0, 30_000.0, self.rate)
+            shape["shop-api"] = (55.0, 560.0, 30_000.0, self.rate)
+        if slow:  # postgres saturates its CPU; everyone upstream waits on it
+            cpu, mem, ms, err = shape["postgres"]
+            shape["postgres"] = (96.0, mem + 40, 45.0, err)
+            for svc in ("shop-api", "nginx"):
+                cpu, mem, ms, err = shape[svc]
+                shape[svc] = (cpu, mem, ms + 160.0, err)
+        t0, t1 = str(int(start * 1e9)), str(int(now * 1e9))
+
+        def jitter(v: float, rel: float = 0.06) -> float:
+            return max(v * (1 + r.gauss(0, rel)), 0.0)
+
+        out = []
+        for svc, (cpu, mem, ms, err) in shape.items():
+            n = max(int(r.gauss(rps, rps**0.5 / 2 if rps else 0)), 1)
+            duration_name = (
+                "db.query.duration" if svc == "postgres" else "http.server.request.duration"
+            )
+            errors = round(err * span) if err else 0
+            metrics = [
+                {
+                    "name": "process.cpu.utilization",
+                    "unit": "1",
+                    "gauge": {
+                        "dataPoints": [
+                            {"timeUnixNano": t1, "asDouble": min(jitter(cpu, 0.04), 100) / 100}
+                        ]
+                    },
+                },
+                {
+                    "name": "process.memory.usage",
+                    "unit": "By",
+                    "gauge": {
+                        "dataPoints": [{"timeUnixNano": t1, "asDouble": jitter(mem, 0.005) * 1e6}]
+                    },
+                },
+                {
+                    "name": duration_name,
+                    "unit": "s",
+                    "histogram": {
+                        "aggregationTemporality": 1,
+                        "dataPoints": [
+                            {
+                                "startTimeUnixNano": t0,
+                                "timeUnixNano": t1,
+                                "count": str(n),
+                                "sum": sum(jitter(ms, 0.15) for _ in range(n)) / 1000,
+                            }
+                        ],
+                    },
+                },
+                {
+                    "name": "http.server.requests",
+                    "unit": "{request}",
+                    "sum": {
+                        "aggregationTemporality": 1,
+                        "isMonotonic": True,
+                        "dataPoints": [
+                            {"startTimeUnixNano": t0, "timeUnixNano": t1, "asInt": str(n)}
+                        ],
+                    },
+                },
+                {
+                    "name": "http.server.errors",
+                    "unit": "{request}",
+                    "sum": {
+                        "aggregationTemporality": 1,
+                        "isMonotonic": True,
+                        "dataPoints": [
+                            {"startTimeUnixNano": t0, "timeUnixNano": t1, "asInt": str(errors)}
+                        ],
+                    },
+                },
+            ]
+            out.append(
+                {
+                    "resource": {
+                        "attributes": [
+                            {"key": "service.name", "value": {"stringValue": svc}},
+                            {"key": "host.name", "value": {"stringValue": HOSTS[svc]}},
+                        ]
+                    },
+                    "scopeMetrics": [{"metrics": metrics}],
+                }
+            )
+        return {"resourceMetrics": out}
 
     def path(self, service: str) -> Path:
         return self.out / FILES[service][0]

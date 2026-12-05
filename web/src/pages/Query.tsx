@@ -429,13 +429,11 @@ function SavePop({ name, setName, onSave, pending, error }: { name: string; setN
 export default function Query() {
   const [params, setParams] = useSearchParams();
   const schema = usePoll<Schema>("/api/query/schema", 60000).data;
-  // MongoDB runs the builder's pipelines but has no SQL, so the SQL tab (and SQL-only saved queries) hide
-  const noSql = schema?.engine === "mongodb";
-  const tabs = noSql ? TABS.filter(([t]) => t !== "sql") : TABS;
-  const saved = (usePoll<{ queries: Saved[] }>("/api/queries", 30000).data?.queries ?? []).filter((q) => !noSql || q.spec);
+  const tabs = TABS;
+  const saved = usePoll<{ queries: Saved[] }>("/api/queries", 30000).data?.queries ?? [];
   const initial = params.get("sql") ? "sql" : params.get("plan") ? "ask" : params.get("tab");
   const [picked, setTabState] = useState<Tab>(TABS.some(([t]) => t === initial) ? initial as Tab : "ask");
-  const tab: Tab = noSql && picked === "sql" ? "builder" : picked;
+  const tab: Tab = picked;
   const setTab = (t: Tab) => { setTabState(t); setParams((p) => { p.set("tab", t); return p; }, { replace: true }); };
   const [spec, setSpec] = useState<Spec>(START);
   const [sql, setSql] = useState(params.get("sql") ?? "");
@@ -469,7 +467,7 @@ export default function Query() {
 
   return (
     <>
-      <PageHead title="Query" sub={`Ask a question in plain words${noSql ? " or" : ","} build one step by step${noSql ? "" : ", or write SQL"}. Everything is read-only.`} />
+      <PageHead title="Query" sub="Ask a question in plain words, build one step by step, or write SQL. Everything is read-only." />
       <div>
         <div className="stack">
           <Card>
@@ -498,10 +496,10 @@ export default function Query() {
           </Card>
           {tab === "builder" && (result || build.isPending) && (
             <ResultView r={result} ran={build.variables} onDrill={drill} busy={build.isPending} actions={<>
-              {currentSql && <Pop className="ghost" label={noSql ? "View query" : "View SQL"} title="The query this runs">{() => (
+              {currentSql && <Pop className="ghost" label="View SQL" title="The query this runs">{() => (
                 <div className="stack qb-code" style={{ gap: 8 }}>
                   <pre className="code-block mono small">{currentSql}</pre>
-                  {!noSql && <button type="button" className="btn small" onClick={() => { setSql(currentSql); setTab("sql"); }}>Edit as SQL</button>}
+                  <button type="button" className="btn small" onClick={() => { setSql(currentSql); setTab("sql"); }}>Edit as SQL</button>
                 </div>)}
               </Pop>}
               {currentSql && <SavePop name={name} setName={setName} onSave={saveIt} pending={save.isPending} error={save.error} />}

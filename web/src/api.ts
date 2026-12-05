@@ -65,6 +65,12 @@ export interface Settings {
   draft_lines: number;
   draft_after_minutes: number;
   ask_require_approval: boolean;
+  baro_enabled: boolean;
+  baro_window_minutes: number;
+  baro_sensitivity: number;
+  baro_min_minutes: number;
+  baro_resolve_minutes: number;
+  baro_hazard: number;
 }
 
 export interface Job {
@@ -329,7 +335,7 @@ export interface Group {
 
 export interface Warning {
   id: string;
-  kind: "new_source" | "novel_template" | "volume" | "ingestion";
+  kind: "new_source" | "novel_template" | "volume" | "ingestion" | "metrics";
   subject: string;
   title: string;
   detail: string;
@@ -418,3 +424,62 @@ export interface QueryResult {
   engine: string;
   table: string;
 }
+
+/** What a metric measures, read from its name by the server. */
+export type Indicator = "error" | "latency" | "cpu" | "mem" | "disk" | "net" | "traffic" | "other";
+
+export interface MetricMeta {
+  id: string;
+  service: string;
+  host: string;
+  name: string;
+  unit: string;
+  indicator: Indicator;
+}
+
+export interface MetricSeries extends MetricMeta {
+  last: number;
+  last_at: string;
+  /** How far the latest minutes sit from the rest of the range (robust z). */
+  z: number;
+  unusual: boolean;
+  points: [number, number][];
+}
+
+export interface MetricCause extends MetricMeta { score: number; before: number; peak: number; now: number }
+export interface MetricSignal extends MetricMeta { z: number }
+
+/** BARO's answer: when the metrics changed and which series rose most past their normal. */
+export interface MetricFinding {
+  trigger: "sli" | "resource";
+  change_at: string;
+  detected_at: string | null;
+  strength: number;
+  signals: MetricSignal[];
+  causes: MetricCause[];
+  services: string[];
+  window: { start: string; end: string; step: number };
+  series: number;
+}
+
+/** A change BARO reported: a warning of kind "metrics" with its finding. */
+export interface MetricChange extends Omit<Warning, "kind" | "count">, MetricFinding {
+  kind: "metrics";
+  updated_at?: string;
+  quiet_since?: string | null;
+  window_minutes?: number;
+}
+
+export interface MetricsOverview {
+  step: number;
+  minutes: number;
+  services: { service: string; series: MetricSeries[]; unusual: number; z: number }[];
+  series: number;
+  dropped: number;
+  received: number;
+  max_series: number;
+  watch: { enabled: boolean; last_check: string | null; last_error: string | null; check_seconds: number; sensitivity: number; window_minutes: number };
+  changes: MetricChange[];
+}
+
+export type Analysis = ({ found: true } & MetricFinding) | { found: false };

@@ -94,8 +94,8 @@ def test_showcase_saves_its_answers_as_the_next_defaults(tmp_path, monkeypatch):
         raise SystemExit("stop")  # everything after the questions is out of scope here
 
     monkeypatch.setattr(start, "plan", stop)
-    # queue, store (Enter = saved clickhouse), llm, port (Enter = saved 9191), data dir
-    it = iter(["kafka", "", "offline", "", ""])
+    # data here, queue, store (Enter = saved clickhouse), llm, port (Enter = saved 9191), data dir
+    it = iter(["here", "kafka", "", "offline", "", ""])
     monkeypatch.setattr("builtins.input", lambda _prompt: next(it))
     with pytest.raises(SystemExit):
         showcase.run()
@@ -137,17 +137,12 @@ def test_fresh_volumes_removes_only_the_started_services_data(monkeypatch):
 
     def run(cmd, **_kw):
         calls.append(cmd)
-        # like compose: mongo's volume is listed only when its profile is on
-        names = [v for s, v in showcase.VOLUMES.items() if s != "mongo" or "*" in cmd]
-        config = {"volumes": {v: {"name": f"proj_{v}"} for v in names}}
+        config = {"volumes": {v: {"name": f"proj_{v}"} for v in showcase.VOLUMES.values()}}
         return type("Done", (), {"stdout": json.dumps(config)})()
 
-    assert showcase.fresh_volumes(["kafka", "mongo"], run=run) == [
-        "proj_kafka_data",
-        "proj_mongo_data",
-    ]
-    assert calls[1] == ["docker", "compose", "rm", "--stop", "--force", "kafka", "mongo"]
-    assert calls[2] == ["docker", "volume", "rm", "--force", "proj_kafka_data", "proj_mongo_data"]
+    assert showcase.fresh_volumes(["kafka"], run=run) == ["proj_kafka_data"]
+    assert calls[1] == ["docker", "compose", "rm", "--stop", "--force", "kafka"]
+    assert calls[2] == ["docker", "volume", "rm", "--force", "proj_kafka_data"]
 
 
 def test_host_zone_from_localtime(tmp_path, monkeypatch):
@@ -273,3 +268,24 @@ def test_job_steps_moves_the_tab_to_each_job_once_it_runs():
     steps()
     steps()
     assert shown == ["/jobs?open=a"]
+
+
+def test_a_slow_database_is_found_by_baro_from_the_shops_metrics(tmp_path):
+    import time as _time
+
+    from logpipe.server import otlp
+    from logpipe.server.baro import MetricStore, Params, analyze
+
+    gen = ShopGenerator(tmp_path)
+    store = MetricStore(step=10, keep_hours=2)
+    start = 1_800_000_000.0
+    gen.metrics(start)
+    for i in range(1, 40 * 6):
+        if i == 30 * 6:
+            gen.slow_db_until = _time.monotonic() + 3600
+        store.add(otlp.metric_points(gen.metrics(start + i * 10)))
+    found = analyze(store, start, start + 40 * 60, Params())
+    assert found is not None and found["trigger"] == "sli"
+    assert found["services"][0] == "postgres"
+    assert found["causes"][0]["indicator"] in ("cpu", "latency")
+    assert abs(datetime.fromisoformat(found["change_at"]).timestamp() - (start + 30 * 60)) <= 30

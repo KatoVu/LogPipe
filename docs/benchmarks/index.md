@@ -34,14 +34,15 @@ flowchart LR
 
 | | Result | vs |
 |---|---|---|
-| Parsing GA (tuned, macro over 14) | **0.810** | DeepParse 0.703 |
+| Parsing GA (macro over 14) | **0.804** default, **0.900** tuned per system on held-out halves | Drain + DeepParse masks 0.804 |
 | Alias false merges (offline rules) | **0** / 28 | always-yes LLM: 2, token similarity: 10 |
-| IoT fleet F1 (full) | **0.556** | no fleet suppression 0.338, mask unknowns 0.264 |
-| BGL F1 (LogBERT + novelty) | **0.953** | without novelty 0.869 |
-| HDFS F1 (LogBERT + novelty) | **0.802** | without novelty 0.670 |
+| IoT fleet F1 (full, 5 seeds) | **0.53 ± 0.03** | no fleet suppression 0.32, mask unknowns 0.26 |
+| BGL F1 (LogBERT + novelty, 3 seeds) | **0.97 ± 0.01** | without novelty 0.88 |
+| HDFS F1 (LogBERT + novelty, 3 seeds) | **0.85 ± 0.05** | without novelty 0.73 |
 | RCA synthetic, top lead correct | **0.95** (18/19) | evidence recall 1.0 vs naive 0.73 |
-| RCAEval RE3-OB AC@1, Claude Code + MCP | **0.87 – 0.90** | rules 0.40, rules + Gemini 0.70 |
-| Hot-path parse latency | p50 **32 µs**, p99 68 µs | — |
-| One server, memory store | ~**10k** lines/s on one core | ClickHouse ~5k |
+| RCAEval RE3-OB AC@1, rules + graph from traces + Gemini | **0.93** | rules 0.40, rules + Gemini 0.90, Claude Code + MCP 0.91 (3 runs) |
+| RCAEval, metrics (BARO q70), mean AC@1 over 9 suites | **0.86** | BARO as published 0.42; watcher finding the change 0.76 |
+| Hot-path parse latency | p50 **60 µs**, p99 126 µs | — |
+| One server, memory store | **5k** lines/s sustained, ~7.6k peak, one core | — |
 
 Full tables and caveats: [Results](results.md) · [RCAEval](rcaeval.md) · [Throughput](../benchmark.md)

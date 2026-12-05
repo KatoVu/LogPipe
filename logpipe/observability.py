@@ -123,13 +123,13 @@ def _trace(service: str) -> None:
     """Spans for incoming requests and the calls they make; Datadog draws the Service Map from them.
     Must run before the FastAPI app is built."""
     os.environ.setdefault("DD_SERVICE", service)  # ddtrace reads it; else "unnamed-python-service"
-    # Calls to Mongo, ClickHouse, Datadog and the LLM show as their own nodes on the map.
+    # Calls to ClickHouse, Datadog and the LLM show as their own nodes on the map.
     os.environ.setdefault("DD_TRACE_PEER_SERVICE_DEFAULTS_ENABLED", "true")
     os.environ.setdefault("DD_TRACE_REMOVE_INTEGRATION_SERVICE_NAMES_ENABLED", "true")
     try:
         from ddtrace import patch
 
-        patch(fastapi=True, httpx=True, pymongo=True, urllib3=True, raise_errors=False)
+        patch(fastapi=True, httpx=True, urllib3=True, raise_errors=False)
     except Exception:  # noqa: BLE001, S110  telemetry must never break the app
         pass
 

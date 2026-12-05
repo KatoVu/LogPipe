@@ -15,7 +15,7 @@ prefix, read once through `get_settings()`. `.env` is loaded by `make` (and `uv 
     | `LOGS_PATH` | `logs` | batch input directory |
     | `REGISTRY_PATH` | `artifacts/registry.json` | |
     | `MODEL_PATH` | `artifacts/logbert` | batch LogBERT model |
-    | `STORE` | `memory` | `memory` · `clickhouse` · `mongodb` |
+    | `STORE` | `memory` | `memory` · `clickhouse` |
     | `QUEUE` | `memory` | `memory` · `kafka` |
     | `LLM_BACKEND` | `offline` | `offline` · `hf` · `llm:<provider>[:<model>]` ([Set up an LLM](../getting-started/llm.md)) |
     | `HF_BASE` / `HF_ADAPTER` | DeepSeek-R1-Distill-Llama-8B / `MThien213/deepparse-iot-r1-8b` | `hf` backend |
@@ -25,7 +25,6 @@ prefix, read once through `get_settings()`. `.env` is loaded by `make` (and `uv 
     | Prefix | Fields (defaults) |
     |---|---|
     | `CLICKHOUSE_` | `HOST` 127.0.0.1, `PORT` 8123, `USER` default, `PASSWORD`, `DB` default, `READONLY_USER`, `READONLY_PASSWORD` |
-    | `MONGO_` | `URI` mongodb://127.0.0.1:27017, `DB` logpipe, `READONLY_URI` |
     | `KAFKA_` | `BOOTSTRAP` 127.0.0.1:9092, `TOPIC` logpipe.unresolved, `GROUP` logpipe-workers, `DLQ_TOPIC` (`<topic>.dlq`), `KEY_BY` shape \| device |
 
 === "Server (`LOGPIPE_`)"
@@ -75,6 +74,7 @@ prefix, read once through `get_settings()`. `.env` is loaded by `make` (and `uv 
     | `HINT_MIN_RATIO` / `HINT_MIN_SHARE` / `MAX_HINTS` | 3.0 / 0.2 / 5 | value hints |
     | `GRAPH_WEIGHT` / `GRAPH_DEPTH` | 1.0 / 2 | [component graph](../architecture/graph.md): ranking factor, slice hops |
     | `CALL_WEIGHT` | 0.1 | a broken [traced link](../architecture/graph.md#from-traces)'s callee goes this share above its caller |
+    | `METRICS_WEIGHT` | 0.5 | candidates of the service [BARO](../architecture/metrics.md) ranks n-th (n ≤ 3) × 1 + this / n; 0 turns it off |
 
 === "Component graph (`LOGPIPE_GRAPH_`)"
 
@@ -82,6 +82,15 @@ prefix, read once through `get_settings()`. `.env` is loaded by `make` (and `uv 
     |---|---|---|
     | `LOGPIPE_GRAPH_ENABLED` | true | label new templates, use the graph in Ask |
     | `LOGPIPE_GRAPH_BATCH` | 40 | templates per labelling call |
+
+=== "Service metrics (`LOGPIPE_METRICS_`)"
+
+    | Field | Default | |
+    |---|---|---|
+    | `LOGPIPE_METRICS_STEP_SECONDS` | 10 | one bucket per series per this many seconds |
+    | `LOGPIPE_METRICS_KEEP_HOURS` | 6 | in memory; older ranges read from the store |
+    | `LOGPIPE_METRICS_MAX_SERIES` | 2000 | new series past this are refused (and counted) |
+    | `LOGPIPE_METRICS_CHECK_SECONDS` | 30 | how often [BARO](../architecture/metrics.md) looks for a change |
 
 ## In the UI (`RuntimeSettings`)
 
@@ -92,8 +101,13 @@ prefix, read once through `get_settings()`. `.env` is loaded by `make` (and `uv 
 | `draft_lines`: lines before a new source is drafted | 500 | 50–200,000 |
 | `draft_after_minutes`: or after this long with ≥ 50 lines | 60 | 1–100,000 |
 | `ask_require_approval`: every Ask read waits for a person | true | — |
+| `baro_enabled`: look for changes in service metrics | true | — |
+| `baro_sensitivity`: robust z a watched series must typically move by | 5 | 1–1000 |
+| `baro_min_minutes`: how long a change must last | 2 | 0.5–60 |
+| `baro_window_minutes`: history each check reads | 60 | 10–1440 |
+| `baro_resolve_minutes`: its series steady this long resolves it | 5 | 1–1440 |
+| `baro_hazard`: BOCPD's expected steps between changes | 50 | 2–100,000 |
 
 ## What stays a constant
 
-Regex tables (level rules, the shutdown pattern), prompts, column maps and the allowed Mongo
-stages are part of the code's contract, not settings. Change them in code, with a test.
+Regex tables (level rules, the shutdown pattern), prompts and column maps are part of the code's contract, not settings. Change them in code, with a test.

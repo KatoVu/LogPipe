@@ -24,7 +24,8 @@ flowchart LR
 |---|---|---|---|
 | where rows go | `storage/base.py:LogStore` | `storage/__init__.py:open_store` | `--store`, `STORE` |
 | how the UI and Ask read them | `server/stores/base.py:StoreReads` + `Compiler` | `server/stores/__init__.py:reads_for` | the store's type |
-| the control plane | `server/control.py:DocSink` | `server/__init__.py:run` | `--store` |
+| the control plane | `server/control.py:DocSink` | `server/stores/__init__.py:docs_for` | the store's type |
+| where the store runs | `server/dataplane.py:RemoteStore` (any store, behind the client's dataplane) | `server/stores/__init__.py:_kind` | `--store remote` ([Deploying tenants](deploy.md)) |
 | the unresolved queue | `unresolved/base.py:UnresolvedQueue` | `unresolved/__init__.py:open_queue` | `--queue`, `QUEUE` |
 | the LLM for masks / keys / aliases / Ask | `enrich/llm.py:LLMAdapter` | `enrich/llm.py:get_adapter` | `--llm`, `LLM_BACKEND` |
 | a hosted chat vendor | `deepparse/providers/base.py:ChatProvider` | `deepparse/providers/registry.py` | `llm:<name>[:<model>]` |
@@ -50,22 +51,22 @@ Three pieces, in this order:
 
     The one rule to keep: **the highest `version` per `log_id` wins**. A back-fill re-inserts a
     row with the same `log_id` and a higher version, and a redelivered batch inserts the same
-    version again. ClickHouse does it with `ReplacingMergeTree(version)` + `FINAL`, MongoDB
-    with `ReplaceOne({_id, version: {$lte: v}}, upsert=True)`. Add it to `open_store`, to the
+    version again. ClickHouse does it with `ReplacingMergeTree(version)` + `FINAL`, the
+    memory store in Python. Add it to `open_store`, to the
     `Literal` in `settings.AppSettings.store`, and to the `--store` choices in `cli.py`.
 
 2. **Read path**: subclass `StoreReads` (Log Explorer pages, `between`, `histogram`, `top`,
    `source_lines/rows`, `alerts`, `query`, `records`) and `Compiler` (`build` for the visual
    builder, `schema`, `rows`, `template_counts`, `buckets`, `template_sample` for Ask). Use the
-   shared `LEVEL_RULES` so levels match every other backend. Register it in `reads_for`. The SQL
+   shared `LEVEL_RULES` so levels match every other backend. Register it in `reads_for` (and its metrics series in `series_for`). The SQL
    compiler in `stores/sql.py` already covers ClickHouse and SQLite dialects; a SQL backend
    usually only needs its dialect quirks.
 
 3. **Control plane** (optional): a `DocSink` with `load()` and `write(kind, id, doc | None)`.
    Without one the control docs live in memory and are lost on restart.
 
-Then run the server tests on it (`tests/test_server_clickhouse.py` and `test_server_mongo.py`
-show how: the same suite with `STORE=…`) and add an integration marker.
+Then run the server tests on it (`tests/test_server_clickhouse.py` shows how: the same suite
+on another store) and add an integration marker.
 
 ## A queue
 

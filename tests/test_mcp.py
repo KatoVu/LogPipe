@@ -110,6 +110,8 @@ def test_tools_answer_from_the_logs(server, client):
         names = {t["name"] for t in rpc(client, mcp, "tools/list")["tools"]}
         assert {"search_logs", "get_incident", "update_draft", "save_query"} <= names
         assert not names & {"apply_batch", "discard_batch"}
+        assert call_tool(client, mcp, "metrics_root_cause", minutes=30) == {"found": False}
+        assert call_tool(client, mcp, "service_metrics")["services"] == []
 
         found = call_tool(client, mcp, "search_logs", where={"service": "api"}, limit=3)
         assert len(found["rows"]) == 3 and found["truncated"] and found["hint"]

@@ -18,6 +18,7 @@ immutable registry version.
 | Enrichment worker | `enrich/worker.py` | learning templates online, back-filling rows | `run_cycle() -> CycleReport` |
 | LLM adapter | `enrich/llm.py` | masks, key names, alias confirmation, structured answers | `LLMAdapter` protocol |
 | Detector | `anomaly/detector.py`, `scorer.py` | windows → LogBERT scores → alerts | `Scorer` protocol |
+| Service metrics | `server/baro.py`, `anomaly/baro.py` | OTLP metrics → rings per series → [BARO](metrics.md): change point, ranked causes | `MetricStore`, `analyze()`, `MetricWatch` |
 | Server | `server/` | intake, control plane, lifecycle jobs, UI API, metrics, MCP | FastAPI app |
 | Ask / RCA | `ask/` | question → approved reads → cited report | `AskService` |
 | Store adapters | `server/stores/` | UI reads and the query compiler per backend | `StoreReads`, `Compiler` |
@@ -58,7 +59,7 @@ sequenceDiagram
 
 The ReplacingMergeTree trick ties it together. A PENDING row and its later FINAL back-fill have
 the same `log_id` and sort key, and the back-fill carries a higher `version`, so reading with
-`FINAL` (ClickHouse) or "latest version per `log_id`" (memory, Mongo) always sees the best parse.
+`FINAL` (ClickHouse) or "latest version per `log_id`" (memory) always sees the best parse.
 That is also why a redelivered Kafka batch changes nothing.
 
 ## Process layouts

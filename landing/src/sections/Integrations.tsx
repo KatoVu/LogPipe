@@ -9,7 +9,7 @@ type Stop = { role: string; tools: Tool[] }
 const PIPELINE: Stop[] = [
   { role: 'Ship', tools: [{ name: 'logpipe-agent', icon: 'go', note: 'Go, one per host' }] },
   { role: 'Queue', tools: [{ name: 'In-memory' }, { name: 'Kafka', icon: 'kafka', invert: true }] },
-  { role: 'Store', tools: [{ name: 'Memory' }, { name: 'ClickHouse', icon: 'clickhouse' }, { name: 'MongoDB', icon: 'mongodb' }] },
+  { role: 'Store', tools: [{ name: 'Memory' }, { name: 'ClickHouse', icon: 'clickhouse' }] },
   { role: 'Name fields', tools: [{ name: 'Offline rules', note: 'default' }, { name: 'Gemini', icon: 'gemini', note: 'or any web chat or API' }] },
 ]
 // one colour per stretch, borrowed from the page's own rail
@@ -38,7 +38,7 @@ export function Integrations() {
     <Section id="run" route="ink">
       <header className="grid gap-x-8 gap-y-5 lg:grid-cols-12">
         <div className="lg:col-span-6"><Heading id="run-h">Works with what you already run</Heading></div>
-        <div className="lg:col-span-5 lg:col-start-8"><Lead>Kafka or an in-memory queue, ClickHouse or MongoDB, any LLM or none at all.</Lead></div>
+        <div className="lg:col-span-5 lg:col-start-8"><Lead>Kafka or an in-memory queue, ClickHouse, any LLM or none at all.</Lead></div>
       </header>
 
       {/* drawn like the page's rail: 6px line, ringed stations, one colour per stretch */}

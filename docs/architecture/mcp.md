@@ -12,8 +12,7 @@ reasoning; logpipe supplies data, a narrow set of *proposal* writes, and its own
    claude mcp add --transport http logpipe https://<your-server>/mcp \
      --header "Authorization: Bearer lp_..."
    ```
-3. Serve `/mcp` over HTTPS only. On MongoDB, set `MONGO_READONLY_URI` so `run_query` runs as a
-   read-only user.
+3. Serve `/mcp` over HTTPS only.
 
 ## How a tool call is enforced
 
@@ -46,11 +45,12 @@ may do. Even `curl` with an MCP key can't apply a batch.
 | Logs | `search_logs`, `log_histogram`, `log_facets`, `query_schema`, `run_query` (read-only SQL) |
 | Incidents | `list_incidents`, `get_incident` (lines marked expected/unexpected by LogBERT), `list_alerts`, `add_incident_note` (note only, the status can't change) |
 | Templates | `list_templates`, `list_review_batches`, `get_review_batch`, `check_draft_rule`, `update_draft`, `merge_drafts`, `decide_drafts`, `generate_review_batch` |
+| Metrics | `service_metrics` (each service's series: last value, how unusual), `metrics_root_cause` ([BARO](metrics.md): when the metrics changed and which service's rose most) |
 | Health | `overview`, `stats`, `system`, `agents`, `drift`, `warnings` |
 | Saved queries | `list_saved_queries`, `save_query` |
 
-**Prompts:** `investigate_incident(id)` (get the incident → `ask` for ranked candidates → rule
-out a logpipe/agent fault → check leads with histograms and searches → cited timeline and
+**Prompts:** `investigate_incident(id)` (get the incident → `ask` for ranked candidates →
+`metrics_root_cause` from its start → rule out a logpipe/agent fault → check leads with histograms and searches → cited timeline and
 hypothesis → offer a note) and `review_batch(id)` (check rules and names, merge duplicates,
 decide each draft, remind the human to Apply).
 

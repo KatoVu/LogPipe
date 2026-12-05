@@ -103,12 +103,12 @@ class MemorySeries:
 
 
 class ClickHouseSeries:
-    """``server_metrics``: one row per metric per sample, dropped after 30 days (TTL)."""
+    """``server_metrics`` (or ``table``): one row per metric per sample, dropped after 30 days."""
 
-    def __init__(self, client):
-        self.client = client
+    def __init__(self, client, table: str = "server_metrics", digits: int = 3):
+        self.client, self.table, self.digits = client, table, digits
         self.client.command(
-            "CREATE TABLE IF NOT EXISTS server_metrics (ts DateTime64(3, 'UTC'), "
+            f"CREATE TABLE IF NOT EXISTS {table} (ts DateTime64(3, 'UTC'), "
             "name LowCardinality(String), value Float64) ENGINE = MergeTree ORDER BY (name, ts) "
             "TTL toDateTime(ts) + INTERVAL 30 DAY"
         )
@@ -118,7 +118,7 @@ class ClickHouseSeries:
 
         when = datetime.fromtimestamp(ts, UTC)
         self.client.insert(
-            "server_metrics",
+            self.table,
             [[when, k, float(v)] for k, v in values.items()],
             column_names=["ts", "name", "value"],
         )
@@ -126,7 +126,8 @@ class ClickHouseSeries:
     def query(self, minutes: int, step: int) -> dict[str, list[list[float]]]:
         rows = self.client.query(
             "SELECT name, toUnixTimestamp(toStartOfInterval(ts, toIntervalSecond({step:UInt32}))) AS b, "
-            "round(avg(value), 3) FROM server_metrics WHERE ts >= now() - toIntervalMinute({m:UInt32}) "
+            f"round(avg(value), {self.digits}) FROM {self.table} "
+            "WHERE ts >= now() - toIntervalMinute({m:UInt32}) "
             "GROUP BY name, b ORDER BY name, b",
             parameters={"step": step, "m": minutes},
         ).result_rows
@@ -136,57 +137,8 @@ class ClickHouseSeries:
         return out
 
 
-class MongoSeries:
-    """``server_metrics``: a time-series collection (metric name = metaField), dropped after 30 days."""
-
-    TTL_SECONDS = 30 * 86_400
-
-    def __init__(self, db):
-        if "server_metrics" not in db.list_collection_names():
-            db.create_collection(
-                "server_metrics",
-                expireAfterSeconds=self.TTL_SECONDS,
-                timeseries={"timeField": "ts", "metaField": "name", "granularity": "seconds"},
-            )
-        self.col = db["server_metrics"]
-
-    def write(self, ts: float, values: dict[str, float]) -> None:
-        from datetime import UTC, datetime
-
-        when = datetime.fromtimestamp(ts, UTC)
-        self.col.insert_many(
-            [{"ts": when, "name": k, "value": float(v)} for k, v in values.items()]
-        )
-
-    def query(self, minutes: int, step: int) -> dict[str, list[list[float]]]:
-        from datetime import UTC, datetime, timedelta
-
-        ms = {"$toLong": "$ts"}
-        rows = self.col.aggregate(
-            [
-                {"$match": {"ts": {"$gte": datetime.now(UTC) - timedelta(minutes=minutes)}}},
-                {
-                    "$group": {
-                        "_id": {
-                            "name": "$name",
-                            "b": {"$subtract": [ms, {"$mod": [ms, step * 1000]}]},
-                        },
-                        "v": {"$avg": "$value"},
-                    }
-                },
-                {"$sort": {"_id.name": 1, "_id.b": 1}},
-            ]
-        )
-        out: dict[str, list[list[float]]] = {}
-        for r in rows:
-            out.setdefault(r["_id"]["name"], []).append([r["_id"]["b"] / 1000, round(r["v"], 3)])
-        return out
-
-
 class Metrics:
-    def __init__(
-        self, sink: MemorySeries | ClickHouseSeries | MongoSeries | None = None, every: float = 10
-    ):
+    def __init__(self, sink: MemorySeries | ClickHouseSeries | None = None, every: float = 10):
         self.sink = sink or MemorySeries()
         self.every = every
         self._lock = threading.Lock()

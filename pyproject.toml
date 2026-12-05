@@ -15,7 +15,6 @@ dependencies = [
     "uvicorn>=0.32",
     "opentelemetry-proto>=1.45.2",
     "sqlglot>=30.30.0",
-    "pymongo>=4.19.0",
     "mcp>=2.3.0",
     "pydantic-settings>=2.6",
     "sentence-transformers>=3.0",
@@ -23,6 +22,7 @@ dependencies = [
     "python-dotenv>=1.2.4",
     "scipy>=1.18.1",
     "regex>=2026.9",
+    "websockets>=16.0",
 ]
 
 [project.scripts]

@@ -10,6 +10,7 @@ import Agents from "./pages/Agents";
 import Alerts, { IncidentPage } from "./pages/Alerts";
 import Jobs from "./pages/Jobs";
 import Logs from "./pages/Logs";
+import Metrics from "./pages/Metrics";
 import OverviewPage from "./pages/Overview";
 import Query from "./pages/Query";
 import Settings from "./pages/Settings";
@@ -38,6 +39,7 @@ const paths: Record<string, string> = {
   bench: "M12 14l4-4M4 18a8 8 0 1116 0",
   jobs: "M12 7v5l3 3M12 3a9 9 0 100 18 9 9 0 000-18z",
   system: "M3 12h4l3-8 4 16 3-8h4",
+  metrics: "M4 19h16M7 15l3-4 3 2 4-6",
   settings: "M12 15a3 3 0 100-6 3 3 0 000 6zM19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z",
   keyboard: "M3 7h18v10H3zM7 11h.01M11 11h.01M15 11h.01M8 14h8",
   docs: "M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6",
@@ -131,6 +133,7 @@ export default function App() {
         <Item to="/topology" icon="topology">Topology</Item>
         <div className="nav-group">Detection</div>
         <Item to="/alerts" icon="alerts" count={note.openIncidents}>Anomaly alerts</Item>
+        <Item to="/metrics" icon="metrics" count={data?.warnings.metrics}>Metrics</Item>
         <Item to="/maintenance" icon="warnings" count={todo}>Maintenance</Item>
         <Item to="/streams" icon="streams">Streams &amp; models</Item>
         <Item to="/jobs" icon="jobs" count={note.activeJobs}>Jobs</Item>
@@ -160,6 +163,7 @@ export default function App() {
           <Route path="/streams" element={<Streams />} />
           <Route path="/jobs" element={<Jobs />} />
           <Route path="/system" element={<SystemPage />} />
+          <Route path="/metrics" element={<Metrics />} />
           <Route path="/agents" element={<Agents />} />
           <Route path="/agents/:host" element={<AgentDetail />} />
           <Route path="/settings" element={<Settings />} />

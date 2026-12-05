@@ -34,7 +34,7 @@ class AppSettings(BaseSettings):
     logs_path: Path = Path("logs")
     registry_path: Path = Path("artifacts/registry.json")
     model_path: Path = Path("artifacts/logbert")
-    store: Literal["memory", "clickhouse", "mongodb"] = "memory"
+    store: Literal["memory", "clickhouse", "remote"] = "memory"
     queue: Literal["memory", "kafka"] = "memory"
 
 
@@ -63,17 +63,27 @@ class ClickHouseSettings(BaseSettings):
     readonly_password: str = ""
 
 
-class MongoSettings(BaseSettings):
-    model_config = _env("MONGO_")
-    uri: str = "mongodb://127.0.0.1:27017"
-    db: str = "logpipe"
-    readonly_uri: str | None = None  # free-form pipelines run with this connection when set
-
-
 class GraphSettings(BaseSettings):
     model_config = _env("LOGPIPE_GRAPH_")
     enabled: bool = True
     batch: int = 40  # new templates of one stream per labelling call
+
+
+class MetricsSettings(BaseSettings):
+    """Service metrics sent to ``POST /v1/metrics`` (``logpipe.server.baro``)."""
+
+    model_config = _env("LOGPIPE_METRICS_")
+    step_seconds: int = 10  # one mean per series per step
+    keep_hours: float = 6  # in memory; older history is in the store
+    max_series: int = 2000  # (service, metric, host) series kept; more are refused
+    check_seconds: float = 30  # how often BARO looks for a change
+
+    @field_validator("step_seconds", "keep_hours", "max_series", "check_seconds")
+    @classmethod
+    def _positive(cls, v):
+        if v <= 0:
+            raise ValueError("must be positive")
+        return v
 
 
 class KafkaSettings(BaseSettings):
@@ -110,6 +120,10 @@ class ServerSettings(BaseSettings):
     drift_keep: int = 2000  # live windows kept per stream
     drift_min_live: int = 200  # fewer live windows than this: no PSI yet
     metrics_latency_cap: int = 20_000  # latencies kept per sample (a uniform reservoir beyond that)
+    # `--store remote`: the client's dataplane connects to this port with this key
+    dataplane_key: str | None = None
+    dataplane_port: int = 8090
+    dataplane_timeout: float = 60  # seconds one call may take on the client side
 
     @property
     def session_seconds(self) -> int:
@@ -183,6 +197,9 @@ class RcaSettings(BaseSettings):
     # a traced link whose calls broke (fell, failed, slowed) lifts its callee just above its
     # caller's best candidate, by this share: the caller's errors are the callee's symptoms
     call_weight: float = 0.1
+    # BARO on the services' metrics around the anchor: candidates of the service it ranks n-th
+    # (n <= 3) are multiplied by 1 + metrics_weight / n; 0 turns it off
+    metrics_weight: float = 0.5
     # value hints: a host or extracted value carried by error lines far more often than by the others
     hint_min_ratio: float = 3.0  # share among errors / share among the other lines
     hint_min_share: float = 0.2  # of the error lines
@@ -227,7 +244,7 @@ class DatadogSettings(BaseSettings):
     dogstatsd_port: int = 8125
     log_file: Path = Path(".logpipe/dd-logs.jsonl")
     llmobs_ml_app: str = "logpipe"
-    apm: bool = False  # APM spans for requests, Mongo, ClickHouse and HTTP calls (Service Map)
+    apm: bool = False  # APM spans for requests, ClickHouse and HTTP calls (Service Map)
     api_key: str | None = None
     app_key: str | None = None
     pull_query: str = ""  # Logs search query, e.g. "service:shop*"; empty means no pulling
@@ -249,12 +266,12 @@ class Settings(BaseModel):
     app: AppSettings = Field(default_factory=AppSettings)
     llm: LLMSettings = Field(default_factory=LLMSettings)
     clickhouse: ClickHouseSettings = Field(default_factory=ClickHouseSettings)
-    mongo: MongoSettings = Field(default_factory=MongoSettings)
     kafka: KafkaSettings = Field(default_factory=KafkaSettings)
     server: ServerSettings = Field(default_factory=ServerSettings)
     ask: AskSettings = Field(default_factory=AskSettings)
     rca: RcaSettings = Field(default_factory=RcaSettings)
     graph: GraphSettings = Field(default_factory=GraphSettings)
+    metrics: MetricsSettings = Field(default_factory=MetricsSettings)
     datadog: DatadogSettings = Field(default_factory=DatadogSettings)
 
 
@@ -274,6 +291,13 @@ class RuntimeSettings(BaseModel):
     draft_lines: int = Field(500, ge=50, le=200_000)
     draft_after_minutes: float = Field(60, ge=1, le=100_000)
     ask_require_approval: bool = True  # every Ask query waits for a person (logpipe.ask.service)
+    # BARO on service metrics (logpipe.server.baro)
+    baro_enabled: bool = True
+    baro_window_minutes: float = Field(60, ge=10, le=24 * 60)  # history BOCPD and the scorer read
+    baro_sensitivity: float = Field(5, ge=1, le=1000)  # robust z a watched series must move by
+    baro_min_minutes: float = Field(2, ge=0.5, le=60)  # how long a change must last to alert
+    baro_resolve_minutes: float = Field(5, ge=1, le=24 * 60)  # steady this long: resolved
+    baro_hazard: float = Field(50, ge=2, le=100_000)  # BOCPD: expected steps between changes
     calibrated: bool = False
     calibrated_at: str | None = None
     setup_done: bool = False
@@ -285,6 +309,12 @@ class RuntimeSettings(BaseModel):
         "draft_lines",
         "draft_after_minutes",
         "ask_require_approval",
+        "baro_enabled",
+        "baro_window_minutes",
+        "baro_sensitivity",
+        "baro_min_minutes",
+        "baro_resolve_minutes",
+        "baro_hazard",
     )
 
     def changed(self, body: dict) -> RuntimeSettings:
@@ -292,10 +322,9 @@ class RuntimeSettings(BaseModel):
         from pydantic import ValidationError
 
         fields = {k: body[k] for k in self.EDITABLE if k in body}
-        if "ask_require_approval" in fields and not isinstance(
-            fields["ask_require_approval"], bool
-        ):
-            raise ValueError("ask_require_approval is true or false")
+        for flag in ("ask_require_approval", "baro_enabled"):
+            if flag in fields and not isinstance(fields[flag], bool):
+                raise ValueError(f"{flag} is true or false")
         try:
             return self.model_validate(self.model_dump() | fields)
         except ValidationError as error:

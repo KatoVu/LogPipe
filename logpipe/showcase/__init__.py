@@ -22,6 +22,7 @@ import textwrap
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
@@ -73,7 +74,7 @@ def need_docker() -> None:
 
 
 # The data volume of each service the showcase can start, as named in docker-compose.yaml.
-VOLUMES = {"clickhouse": "clickhouse_data", "mongo": "mongo_data", "kafka": "kafka_data"}
+VOLUMES = {"clickhouse": "clickhouse_data", "kafka": "kafka_data"}
 
 
 def host_zone(localtime: str = "/etc/localtime") -> str | None:
@@ -91,7 +92,7 @@ def fresh_volumes(services: list[str], run: Callable = subprocess.run) -> list[s
     need_docker()
     config = json.loads(
         run(
-            # every profile: without it, volumes of profiled services (mongo) are left out
+            # every profile: without it, volumes of profiled services are left out
             ["docker", "compose", "--profile", "*", "config", "--format", "json"],
             capture_output=True,
             text=True,
@@ -326,7 +327,18 @@ def run(
     datadog: bool = False,
     fresh_templates: bool = False,
 ) -> None:
-    from ..start import SAVED, _save, ask_setup, confirm, docker_up, load_env, plan
+    from ..start import (
+        SAVED,
+        _save,
+        ask_setup,
+        confirm,
+        dataplane,
+        dataplane_key,
+        docker_up,
+        load_env,
+        plan,
+        spawn,
+    )
 
     load_env()
     # `kill` (SIGTERM) stops the server and agent too, like Ctrl+C.
@@ -341,7 +353,9 @@ def run(
         a = ask_setup(saved | ({"server_port": port} if port else {}), "server")
         _save(saved, a, saved.get("signed_in", []))
         dd_keys = get_settings().datadog
-        if not datadog and dd_keys.api_key and dd_keys.app_key:
+        if a.get("residency") == "client":
+            datadog = False  # Datadog would copy the client's lines off it
+        elif not datadog and dd_keys.api_key and dd_keys.app_key:
             datadog = confirm("Also show the Datadog integration (your DD_API_KEY org)?", False)
     else:
         a = {
@@ -353,6 +367,7 @@ def run(
         }
     a |= {"data_dir": str(ROOT / "server")}
     services, [cmd] = plan(a)
+    client = dataplane(a)
     port = int(a["server_port"])
     dd = ShowcaseDatadog(HOST) if datadog else None
     if dd:
@@ -360,6 +375,8 @@ def run(
     if services:
         fresh_volumes(services)
         docker_up(services)
+    if client:
+        dataplane_key()
     settings = get_settings()
     password = settings.server.admin_password or secrets.token_urlsafe(9)
     # The server runs as a child process: its settings travel as environment variables.
@@ -373,7 +390,8 @@ def run(
     cache = ROOT.parent / f"showcase-drafts-{a.get('llm_kind', 'offline')}.json"
     if fresh_templates:
         cache.unlink(missing_ok=True)
-    env["LOGPIPE_DRAFT_CACHE"] = str(cache.resolve())
+    if not client:  # the cache keeps sample lines on the server side
+        env["LOGPIPE_DRAFT_CACHE"] = str(cache.resolve())
     env["LOGPIPE_UI_GOTO"] = "1"  # the tour moves your one UI tab; off on any other server
     shutil.rmtree(ROOT, ignore_errors=True)
     (ROOT / "logs").mkdir(parents=True)
@@ -387,13 +405,17 @@ def run(
             dd.start()
         print(f"{D}$ logpipe {' '.join(cmd)}   (output in {ROOT / 'server.out'}){R}")
         procs.append(
-            subprocess.Popen(
-                [sys.executable, "-c", "from logpipe.cli import main; main()", *cmd],
-                stdout=(ROOT / "server.out").open("w"),
-                stderr=subprocess.STDOUT,
-                env=env,
-            )
+            spawn(cmd, env, stdout=(ROOT / "server.out").open("w"), stderr=subprocess.STDOUT)
         )
+        if client:
+            print(
+                f"{D}$ logpipe {' '.join(client)}   (the client's side; {ROOT / 'dataplane.out'}){R}"
+            )
+            procs.append(
+                spawn(
+                    client, env, stdout=(ROOT / "dataplane.out").open("w"), stderr=subprocess.STDOUT
+                )
+            )
         for _ in range(120):
             try:
                 api("/api/auth/status")
@@ -481,6 +503,7 @@ def _tour(
         token = api("/api/keys", {"name": "showcase"})["token"]
         print("  created a key named 'showcase'")
     _ship_traces(url, token, gen)
+    _ship_metrics(url, token, gen)
     logs = str((ROOT / "logs").resolve())
     q = shlex.quote
     run = [  # one line per flag, so it prints like the install command in the docs
@@ -713,6 +736,7 @@ def _tour(
         _dd_incident(t, dd)
     t.pause()
 
+    _metrics_act(t, api, gen)
     _ask_act(t, api)
     if dd:
         _dd_export(t, dd)
@@ -929,6 +953,72 @@ def _ship_traces(url: str, token: str, gen: ShopGenerator) -> None:
                     pass  # the server is restarting or gone: the next batch tries again
 
     threading.Thread(target=loop, daemon=True, name="showcase-traces").start()
+
+
+def _ship_metrics(url: str, token: str, gen: ShopGenerator) -> None:
+    """Send the shop's metrics to /v1/metrics every 10 s, as an OTel SDK's periodic reader would."""
+
+    def loop() -> None:
+        gen.metrics()  # opens the first interval
+        while True:
+            time.sleep(10)
+            req = urllib.request.Request(
+                url + "/v1/metrics",
+                data=json.dumps(gen.metrics()).encode(),
+                headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"},
+            )
+            try:
+                urllib.request.urlopen(req, timeout=10).close()
+            except OSError:
+                pass  # the server is restarting or gone: the next export tries again
+
+    threading.Thread(target=loop, daemon=True, name="showcase-metrics").start()
+
+
+def _metrics_act(t: Tour, api: Api, gen: ShopGenerator) -> None:
+    """A fault only the metrics show: BARO finds when it began and which service it started in."""
+    t.act(
+        "6b",
+        "A slow database: no error anywhere, only the metrics show it",
+        [
+            "Every service has been sending its metrics to /v1/metrics: CPU, memory, request time,",
+            f"errors and requests (see {B}Metrics{R}). Now Postgres becomes CPU-bound for a few minutes:",
+            "its queries slow down and the API and nginx wait on them, but nothing logs an error.",
+            "BARO watches the latency and error series: Bayesian change point detection finds when",
+            "they changed, then every series is ranked by how far it left its own normal range.",
+            f"Watch {B}Metrics{R}: within about two minutes a change opens, naming postgres's CPU first.",
+        ],
+    )
+    t.pause("press Enter to slow the database down")
+    gen.slow_db(300)
+    seen: dict = {}
+
+    def opened() -> bool:
+        for w in api("/api/warnings")["warnings"]:
+            if w["kind"] == "metrics" and w["status"] == "open":
+                seen.update(w)
+                return True
+        return False
+
+    t.wait(
+        "BARO reports the change",
+        opened,
+        timeout=420,
+        give_up="no change reported yet: the metrics need about five minutes of normal history first.",
+        live=lambda: f"slow database: {max(0, round(gen.slow_db_until - time.monotonic()))}s left",
+    )
+    if seen:
+        t.say(seen["title"], G, 4)
+        for i, c in enumerate(seen.get("causes", [])[:3], 1):
+            unit = f" {c['unit']}" if c.get("unit") else ""
+            t.say(
+                f"{i}. {c['service']} {c['name']}: {c['before']:.4g} → {c['peak']:.4g}{unit} "
+                f"(score {c['score']:.3g})",
+                D,
+                6,
+            )
+        t.show(f"/metrics?change={urllib.parse.quote(seen['id'])}")
+    t.pause()
 
 
 def _topology_act(t: Tour, api: Api) -> None:

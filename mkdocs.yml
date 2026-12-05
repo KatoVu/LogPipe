@@ -76,6 +76,7 @@ nav:
       - Online template learning: architecture/enrichment.md
       - Unresolved queue on Kafka: kafka.md
       - Anomaly detection (LogBERT): architecture/anomaly.md
+      - Service metrics (BARO): architecture/metrics.md
       - Server and learning lifecycle: agent-platform.md
       - Ask and root-cause analysis: architecture/ask-rca.md
       - Component graph: architecture/graph.md
@@ -91,6 +92,6 @@ nav:
       - Replacing components: guides/replace-components.md
       - Configuration: guides/configuration.md
       - Datadog: guides/datadog.md
-      - MongoDB: guides/mongodb.md
+      - Deploying tenants: guides/deploy.md
       - Maintenance: guides/maintenance.md
       - CI / CD: ci.md
