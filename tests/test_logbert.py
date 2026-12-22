@@ -127,6 +127,19 @@ def test_unknown_modes_change_the_model_input_not_the_novelty_count(trained):
 
 
 @pytest.mark.slow
+def test_original_mode_scores_unknown_templates_as_misses(trained):
+    result, vocab = trained
+    window = [99] * 12
+    ours = LogBERTScorer.from_training(result, vocab)
+    original = LogBERTScorer.from_training(
+        result, vocab, settings=ScorerSettings(unknown_mode="original")
+    )
+    assert ours.score([window])[0].masked == 0
+    (score,) = original.score([window])
+    assert score.masked > 0 and score.miss_ratio == 1.0
+
+
+@pytest.mark.slow
 def test_save_load_round_trip_gives_identical_scores(trained, tmp_path):
     result, vocab = trained
     scorer = LogBERTScorer.from_training(
@@ -158,3 +171,13 @@ def test_explain_looks_at_every_event_and_says_what_was_expected(trained):
                 and len(e["expected"]) <= 3
             )
     assert scorer.explain(window) == events  # deterministic: no random masking
+
+
+def test_chronological_split_keeps_time_order():
+    import random
+
+    from logpipe.eval.logbert_eval import _split
+
+    keys = ["w10", "w2", "w30", "w4"]
+    order = {"w2": 0, "w4": 1, "w10": 2, "w30": 3}
+    assert _split(keys, [0.5], random.Random(0), order) == [["w2", "w4"], ["w10", "w30"]]
