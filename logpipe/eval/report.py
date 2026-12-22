@@ -67,7 +67,9 @@ anomaly. Each row turns one design choice off (ablation).
   signal, fleet suppression, enrichment loop.
 - **no_fleet_suppression**: templates the rollout brings to many devices
   still count as novel (expect more false alarms).
-- **mask_unknowns**: unknown lines become `[MASK]` (original design), no novelty.
+- **original_unknowns**: LogBERT's released code: unknown lines become `[UNK]`
+  and are masked and scored like any key. No novelty.
+- **mask_unknowns**: unknown lines become `[MASK]`, no novelty.
 - **no_enrichment**: unknown lines stay PENDING forever.
 - **P / R / F1**: precision (flags that were real), recall (anomalies
   caught), F1 (their harmonic mean), per window.
@@ -85,7 +87,8 @@ per block id; BGL: fixed windows). The parser is calibrated on normal
 training sessions only, so templates first seen at test time come out as
 unknown, like PENDING lines in production.
 
-- **unknowns**: how unknown templates reach the model: `unk` (own token),
+- **unknowns**: how unknown templates reach the model: `unk` (own token, never
+  scored), `original` (LogBERT's released code: own token, scored like any key),
   `mask` (hidden as `[MASK]`), `drop` (removed).
 - **novelty**: whether a high share of unknown templates alone flags a window.
 - **P / R / F1 (val-tuned)**: thresholds picked on a validation split, then

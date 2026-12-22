@@ -25,7 +25,7 @@
   % bottom row: online learning and metrics
   \node[box] (q) at (\dx,-\dz) {Unresolved\\queue};
   \node[box,fill=violet!6] (lr) at (2*\dx,-\dz) {Learner:\\cluster, validate,\\name, alias};
-  \node[llm] (llm) at (2*\dx,-\dz-1.5) {LLM (optional,\\validated)};
+  \node[llm,minimum width=14mm] (llm) at (0.25,-\dz) {LLM\\(optional,\\validated)};
   \node[box,fill=red!6] (baro) at (3*\dx,-\dz) {BARO watcher:\\change points\\+ $q_{70}$ score};
 
   \draw[ar] (src) -- (fp);
@@ -33,7 +33,7 @@
   \draw[ar] (st) -- (det);
   \draw[ar] (fp) -- node[tag,left,pos=0.45]{PENDING} (q);
   \draw[ar] (q) -- (lr);
-  \draw[ar,dashed] (llm) -- (lr);
+  \draw[ar,dashed] (llm.south) -- ++(0,-0.22) -| (lr.south);
   \draw[ar,very thick] (lr.north west) -- node[tag,sloped,above,pos=0.42]{hot-swap $v_{n+1}$} (fp.south east);
   \draw[ar] (lr) -- node[tag,right]{back-fill} (st);
   \draw[ar] (st) -- (rca);
@@ -46,12 +46,12 @@
 
   \begin{scope}[on background layer]
     \node[grp,fit=(fp)] (ghot) {};
-    \node[grp,fit=(q)(lr)(llm)] (glearn) {};
+    \node[grp,fit=(q)(lr)(llm),inner sep=8pt] (glearn) {};
     \node[grp,fit=(det)(baro)] (gdet) {};
     \node[grp,fit=(mcp)(rca)(syn)] (gexp) {};
   \end{scope}
   \node[lbl,anchor=south west] at (ghot.north west) {hot path};
-  \node[lbl,anchor=north west] at (glearn.south west) {online learning (background)};
+  \node[lbl,anchor=north west] at ([yshift=-1pt]glearn.south west) {online learning (background)};
   \node[lbl,anchor=north east] at (gdet.south east) {detection};
   \node[lbl,anchor=south west] at (gexp.north west) {explanation};
 \end{tikzpicture}

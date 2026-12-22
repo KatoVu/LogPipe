@@ -16,13 +16,13 @@ All runs used a 4-core Intel i5-8250U laptop without a GPU, in November and earl
 | Table 2 | summary: rows taken from Tables 3–6 | — | — |
 | Table 3 | parsing on Loghub-2k, 14 systems, IoT fleet excluded, DeepParse offline masks | `logpipe eval parsing --no-tune --llm offline` (default GA/PA, coverage); `python eval/paper/parsing_grid.py <data> parsing_grid.json` then `python eval/paper/parsing_tables.py` (split-half, oracle, leave-one-system-out) | `parsing_grid.json` |
 | Alias result | 28 labelled template pairs | `make eval-alias` | — |
-| Table 4 | LogBERT on BGL and HDFS (seeds 1234, 1, 2), IoT fleet (seeds 1234, 1–4) | `make eval-bgl eval-hdfs eval-iot` (seed 1234); `python eval/paper/seeds.py <out> <seed> [bgl hdfs iot]`; `python eval/paper/seeds_summary.py <runs>` | `seeds_summary.json` |
+| Table 4 | LogBERT on BGL and HDFS (seeds 1234, 1, 2), IoT fleet (seeds 1234, 1–4) | `make eval-bgl eval-hdfs eval-iot` (seed 1234); `python eval/paper/seeds.py <out> <seed> [bgl hdfs iot]`; `python eval/paper/rescore.py <runs> <runs>/paper-2026-12-20 bgl\|hdfs\|iot` (adds LogBERT's own handling of unseen keys, from the saved models); `python eval/paper/seeds_summary.py <runs>` | `seeds_summary.json` |
 | Table 5 | log RCA on RE3-OB, RE3-TT, RE2-OB, RE2-SS | `make eval-rcaeval DATASET=<ds>` (rules), `… LLM=llm:web:gemini` (+LLM), `… VIA=mcp` (agent), `--traces` for +calls; `eval/paper/score_logs_rca.sh` | `rcaeval_scores/rcaeval*.json` |
 | Table 5, MM-BARO row | RCAEval's multi-source BARO | `make eval-baro DATASET=<ds> VARIANTS=mmbaro` | `rcaeval_scores/<ds>.mmbaro.json` |
 | Table 6 | BARO max (reference), detect, median, q70, online watcher, all 735 cases | `make eval-baro DATASET=<ds>` for the nine suites | `rcaeval_scores/<ds>.<variant>.json` |
-| Fig. 2, leave-one-suite-out | percentile sweep | `python eval/paper/baro_percentile_sweep.py <tasks> baro_percentile_sweep.json`; `python eval/paper/baro_loso.py`; `uv run --with matplotlib python eval/paper/figures/baro_sweep.py` | `baro_percentile_sweep.json` |
+| Fig. 3, leave-one-suite-out | percentile sweep | `python eval/paper/baro_percentile_sweep.py <tasks> baro_percentile_sweep.json`; `python eval/paper/baro_loso.py`; `uv run --with matplotlib python eval/paper/figures/baro_sweep.py` | `baro_percentile_sweep.json` |
 | Sect. 5.3–5.4 | Wilson intervals, McNemar tests | `python3 eval/paper/significance.py <eval dir> <baro preds dir> <answers dir>` | `significance.json` |
-| Fig. 1 | architecture | `tectonic eval/paper/figures/arch.tex` | — |
+| Fig. 1, Fig. 2 | architecture; one line through the parser | `tectonic eval/paper/figures/arch.tex`, `… parse.tex` | — |
 
 Notes:
 

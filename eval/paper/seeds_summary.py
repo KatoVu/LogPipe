@@ -1,5 +1,6 @@
 """Detection F1 per LogBERT training seed, and mean / sample sd, from the results.json files of
-`paper-2026-12-04` (seed 1234) and `paper-2026-12-05/seed-*` (seeds 1..4).
+`paper-2026-12-20/seed-*`: the models of 2026-12-04 (seed 1234) and 2026-12-05 (seeds 1..4) scored
+again by `rescore.py`, which adds LogBERT's own handling of unseen keys and reproduces the rest.
 
     python3 seeds_summary.py <runs/logpipe-eval> > seeds_summary.json
 """
@@ -10,12 +11,13 @@ import sys
 from pathlib import Path
 
 root = Path(sys.argv[1])
-runs = {"1234": root / "paper-2026-12-04"} | {
-    p.name.split("-")[1]: p for p in sorted((root / "paper-2026-12-05").glob("seed-*"))
-}
+seeds = ("1234", "1", "2", "3", "4")
+runs = {x: root / "paper-2026-12-20" / f"seed-{x}" for x in seeds}
 LOGBERT = {
     ("unk", True): "unseen kept + novelty",
     ("unk", False): "unseen kept, no novelty",
+    ("original", False): "original LogBERT",
+    ("original", True): "original LogBERT + novelty",
     ("mask", False): "unseen masked",
     ("drop", False): "unseen dropped",
     ("mask", True): "unseen masked + novelty",

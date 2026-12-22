@@ -68,7 +68,8 @@ LogBERT training seeds (1234, 1–4):
 |---|---|---|---|---|---|
 | **full** | **0.534 ± 0.031** | 0.485–0.561 | sequence 308–863, novelty 435 | 0 | 13 |
 | no fleet suppression | 0.322 ± 0.003 | 0.318–0.325 | sequence 308–863, novelty 2,879 | 0 | 13 |
-| mask unknowns (original LogBERT) | 0.261 ± 0.011 | 0.248–0.276 | sequence only | 0 | 13 |
+| LogBERT's own handling of unknowns | 0.239 ± 0.004 | 0.231–0.242 | sequence 2,792–2,880 | 0 | 13 |
+| mask unknowns | 0.261 ± 0.011 | 0.248–0.276 | sequence only | 0 | 13 |
 | no enrichment | 0.322 ± 0.003 | 0.318–0.325 | sequence 308–863, novelty 2,879 | 4,975 | 0 |
 
 Recall by anomaly kind (full, every seed): new event **1.0**, reorder 0.73, missing 0.65, stuck
@@ -78,12 +79,14 @@ Recall by anomaly kind (full, every seed): new event **1.0**, reorder 0.73, miss
 **Reading it.** Each component pays for itself: without online learning, 4,975 lines stay
 PENDING and every firmware-2 event is "novel"; without fleet suppression, the rollout floods
 novelty alerts. The two give exactly the same alerts, since both make every new-firmware event
-novel. Masking unknowns (the original blueprint) loses most real anomalies. Only LogBERT's
+novel. LogBERT's own handling takes
+the rollout's new normal events for anomalies, and masking unknowns loses most real anomalies. Only LogBERT's
 sequence false positives move with the seed; the seed used alone before (1234) was the worst of
 five. Bursts are the weak spot, plausibly because a burst of *familiar* events changes rates
 more than order.
 
-Sources: `artifacts/eval/paper-2026-12-04/iot/` (seed 1234), `paper-2026-12-05/seed-{1..4}/iot/`.
+Sources: `artifacts/eval/paper-2026-12-20/seed-*/iot/`: the models of 4–5 December scored again by
+`eval/paper/rescore.py`, which adds the LogBERT row and reproduces the others exactly.
 
 ## LogBERT: HDFS and BGL
 
@@ -93,22 +96,26 @@ training seeds (1234, 1, 2), 30 epochs with early stopping.
 | unknowns | novelty | BGL F1 | HDFS F1 |
 |---|---|---|---|
 | unk | on | **0.974 ± 0.008** | **0.851 ± 0.045** |
+| original (LogBERT's own) | off | 0.900 ± 0.014 | 0.806 ± 0.048 |
 | unk | off | 0.883 ± 0.010 | 0.730 ± 0.055 |
 | mask | off | 0.383 ± 0.008 | 0.729 ± 0.054 |
 | drop | off | 0.396 ± 0.003 | 0.671 ± 0.060 |
 
-Masking with novelty on scores the same as `unk` with novelty on. BGL: 1,146 train / 1,425 normal
+`original` is the rule of LogBERT's released code, applied to our trained models: an unseen key is
+masked and scored like any other, and a masked one nearly always counts as a miss. In the other modes
+unseen keys are never scored. With novelty on, every mode scores the same. BGL: 1,146 train / 1,425 normal
 + 578 abnormal test sequences, vocab 148; unknown templates are 69 % of an abnormal test sequence
 and none of a normal one. HDFS: 8,000 train / 10,000 normal + 1,001 abnormal test sessions, vocab
 20; unknown templates are 2 % of an abnormal session. The oracle protocol (thresholds tuned on
 the test set, as LogBERT's paper does) differs by at most 0.011.
 
 **Reading it.** On BGL most anomalies contain templates never seen in training, which is
-exactly what masking hides (F1 0.38) and the novelty signal catches (0.97). On HDFS novelty adds
-0.11–0.13 with every seed, while the seed alone moves HDFS F1 by up to 0.09: compare runs of the
+why LogBERT's own handling already reaches 0.90; the novelty signal adds 0.06–0.09 with every seed
+(0.97), and replacing unseen keys with `[MASK]` hides them (0.38). On HDFS novelty adds 0.04–0.05 to
+LogBERT's own handling with every seed, while the seed alone moves HDFS F1 by up to 0.09: compare runs of the
 same seed, or averages.
 
-Sources: `artifacts/eval/paper-2026-12-04/{bgl,hdfs}/`, `paper-2026-12-05/seed-{1,2}/{bgl,hdfs}/`.
+Sources: `artifacts/eval/paper-2026-12-20/seed-{1234,1,2}/{bgl,hdfs}/` (rescored, as above).
 
 ## RCA on injected faults (synthetic)
 

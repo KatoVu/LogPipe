@@ -12,7 +12,8 @@ Each test variant is an ablation of one design decision from the review:
 
 * ``full``: [UNK] token, novelty signal, fleet suppression, enrichment.
 * ``no_fleet_suppression``: rollout templates count as novel on every device.
-* ``mask_unknowns``: the original blueprint's [MASK] for unknown logs, no novelty.
+* ``original_unknowns``: LogBERT's own handling of unknown logs, no novelty.
+* ``mask_unknowns``: [MASK] for unknown logs (an early LogPipe design), no novelty.
 * ``no_enrichment``: unknown lines stay PENDING (no closing of the loop).
 """
 
@@ -78,6 +79,7 @@ class Variant:
 VARIANTS = (
     Variant("full"),
     Variant("no_fleet_suppression", fleet_min_devices=0),
+    Variant("original_unknowns", unknown_mode="original", novelty=False),
     Variant("mask_unknowns", unknown_mode="mask", novelty=False),
     Variant("no_enrichment", enrichment=False),
 )

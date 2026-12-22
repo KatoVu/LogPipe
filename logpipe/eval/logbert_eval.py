@@ -11,7 +11,7 @@ The protocol mirrors production rather than the original repo:
 3. Thresholds are tuned on a separate validation split (normal +
    abnormal) and applied to the test split.  The original tunes on the test
    set, so that "oracle" F1 is reported alongside for comparability.
-4. Ablations: unknown handling (``unk`` / ``mask`` / ``drop``) x novelty
+4. Ablations: unknown handling (``unk`` / ``original`` / ``mask`` / ``drop``) x novelty
    signal (on / off).
 """
 

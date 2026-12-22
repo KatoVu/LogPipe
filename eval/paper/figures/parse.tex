@@ -1,0 +1,20 @@
+% Fig. 2: one log line through the hot path. Build: latexmk -pdf parse.tex -> parse.pdf (vector, included by main.tex)
+% The line, its masked form and its fields are the output of LogPipe's parser with DeepParse's offline masks.
+\documentclass[tikz,border=2pt]{standalone}
+\usepackage{newtxtext}
+\usetikzlibrary{arrows.meta,positioning}
+\begin{document}
+\begin{tikzpicture}[
+    font=\sffamily\footnotesize,
+    box/.style={draw,rounded corners=2pt,align=left,inner sep=3pt,fill=white},
+    ar/.style={-{Stealth[length=1.5mm]},semithick},
+    tag/.style={font=\sffamily\scriptsize,inner sep=1.5pt,align=left}]
+  \node[box] (raw) {\texttt{Failed password for root from 10.0.0.5 port 4022}};
+  \node[box,fill=blue!6,below=4.5mm of raw] (mask) {\texttt{Failed password for root from <VAR:IPV4> port <VAR:NUMBER>}};
+  \node[box,fill=green!7,below=4.5mm of mask.south west,anchor=north west] (fin) {FINAL: template id,\\\texttt{ip=10.0.0.5}, \texttt{port=4022}};
+  \node[box,fill=orange!9,below=4.5mm of mask.south east,anchor=north east] (pen) {PENDING: stored now,\\learned in the background};
+  \draw[ar] (raw) -- node[tag,right]{mask the variables (DeepParse)} (mask);
+  \draw[ar] (fin.north |- mask.south) -- node[tag,right]{found in the frozen tree} (fin.north);
+  \draw[ar] (pen.north |- mask.south) -- node[tag,right]{not found} (pen.north);
+\end{tikzpicture}
+\end{document}

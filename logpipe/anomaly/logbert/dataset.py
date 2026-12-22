@@ -38,16 +38,18 @@ def mask_sequence(
     predict: bool,
     unk_ratio: float = 0.0,
     ensure_one: bool = False,
+    mask_unk: bool = False,
 ) -> tuple[list[int], list[int]]:
     """Return ``(inputs, labels)`` with ``[SOS]`` prepended. Label 0 means "not scored".
 
     ``ensure_one`` masks one known position when chance masked none, so
-    short windows still get scored.
+    short windows still get scored.  ``mask_unk`` masks and scores ``[UNK]`` like
+    any key, as the original does (only for the evaluation's baseline).
     """
     inputs, labels = [SOS], [PAD]
     for token in sequence:
         # If UNK then we dont even consider masking the token
-        if token == UNK:
+        if token == UNK and not mask_unk:
             inputs.append(UNK)
             labels.append(PAD)
             continue

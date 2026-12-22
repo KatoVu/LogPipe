@@ -36,9 +36,9 @@ flowchart LR
 |---|---|---|
 | Parsing GA (macro over 14) | **0.804** default, **0.900** tuned per system on held-out halves | Drain + DeepParse masks 0.804 |
 | Alias false merges (offline rules) | **0** / 28 | always-yes LLM: 2, token similarity: 10 |
-| IoT fleet F1 (full, 5 seeds) | **0.53 ± 0.03** | no fleet suppression 0.32, mask unknowns 0.26 |
-| BGL F1 (LogBERT + novelty, 3 seeds) | **0.97 ± 0.01** | without novelty 0.88 |
-| HDFS F1 (LogBERT + novelty, 3 seeds) | **0.85 ± 0.05** | without novelty 0.73 |
+| IoT fleet F1 (full, 5 seeds) | **0.53 ± 0.03** | no fleet suppression 0.32, LogBERT's own handling 0.24 |
+| BGL F1 (LogBERT + novelty, 3 seeds) | **0.97 ± 0.01** | LogBERT's own handling 0.90 |
+| HDFS F1 (LogBERT + novelty, 3 seeds) | **0.85 ± 0.05** | LogBERT's own handling 0.81 |
 | RCA synthetic, top lead correct | **0.95** (18/19) | evidence recall 1.0 vs naive 0.73 |
 | RCAEval RE3-OB AC@1, rules + graph from traces + Gemini | **0.93** | rules 0.40, rules + Gemini 0.90, Claude Code + MCP 0.91 (3 runs) |
 | RCAEval, metrics (BARO q70), mean AC@1 over 9 suites | **0.86** | BARO as published 0.42; watcher finding the change 0.76 |

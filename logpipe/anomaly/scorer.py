@@ -6,13 +6,16 @@ predictions, or, optionally, when its ``[SOS]`` embedding lies outside the
 hypersphere radius.  On top of that, ``novelty_ratio``
 (the share of templates the model has never seen) is a separate signal.
 A never-seen event type is often the clearest anomaly on a device, and
-masking it, as the original blueprint did, would hide it.
+replacing it with ``[MASK]`` would hide it.
 
 ``unknown_mode`` exists for the evaluation ablation:
 
 * ``unk``: unknown templates become ``[UNK]`` and are never scored (default).
-* ``mask``: unknown templates become ``[MASK]`` and are never scored (the
-  original blueprint).
+* ``original``: LogBERT's released code. Unknown templates become ``[UNK]`` and are
+  masked and scored like any key; the model never learned to predict ``[UNK]``, so
+  a masked one counts as a miss.
+* ``mask``: unknown templates become ``[MASK]`` and are never scored (an early
+  LogPipe design, not LogBERT's).
 * ``drop``: unknown templates are removed from the window.
 """
 
@@ -33,7 +36,7 @@ from .logbert.model import LogBERT, LogBERTConfig
 from .logbert.trainer import TrainResult, chunk
 from .vocab import FIRST_KEY, MASK, SOS, UNK, TemplateVocab
 
-UnknownMode = Literal["unk", "mask", "drop"]
+UnknownMode = Literal["unk", "original", "mask", "drop"]
 
 
 @dataclass
@@ -182,6 +185,7 @@ class LogBERTScorer:
                     rng=predict_rng(part),
                     predict=True,
                     ensure_one=True,
+                    mask_unk=s.unknown_mode == "original",
                 )
 
                 # convert the UNK keys to MASK instead if mask mode enabled

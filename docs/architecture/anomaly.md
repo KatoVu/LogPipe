@@ -34,9 +34,10 @@ flowchart LR
 - **`miss_ratio`**: LogBERT's own criterion. Most masked keys missing from the top-g predictions
   means the sequence isn't one the model knows.
 - **`novelty_ratio`**: a separate signal added here. A never-seen event type is often the
-  clearest anomaly on a device; the original blueprint masked unknowns, which hides it. The
-  ablation (`unknown_mode = unk | mask | drop`) shows the effect: on BGL, F1 with novelty is
-  **0.95**, and without it 0.87 (`unk`), 0.40 (`mask`) or 0.39 (`drop`).
+  clearest anomaly on a device. LogBERT's released code masks and scores unseen keys like any other
+  (`original`), which mixes them into the miss ratio. The ablation (`unknown_mode = unk | original |
+  mask | drop`) shows the effect: on BGL, F1 with novelty is **0.97**, and without it 0.90
+  (`original`), 0.88 (`unk`), 0.38 (`mask`) or 0.40 (`drop`).
 - **Thresholds** (`scorer.py:tune_thresholds`): grid search for F1 on a *validation* split. The
   original tuned on the test set, which overstates F1; the eval reports both. Without labels
   (the server), a stream's threshold is the 99th percentile of the miss ratio on held-out normal
@@ -62,8 +63,8 @@ flowchart LR
   until older than (newest − lateness).
 - **Batching.** One forward pass per 64 windows across devices, not one per event.
 - **Fleet suppression.** A template that appears on many devices over a while is a rollout, not
-  an anomaly. On the IoT fleet this cuts novelty false positives from 2,597 to 479 and lifts F1
-  from 0.34 to 0.56 ([results](../benchmarks/results.md#iot-fleet-end-to-end)).
+  an anomaly. On the IoT fleet this cuts novelty false positives from 2,879 to 435 and lifts F1
+  from 0.32 to 0.53 ([results](../benchmarks/results.md#iot-fleet-end-to-end)).
 
 ## In the server: per-stream models
 
