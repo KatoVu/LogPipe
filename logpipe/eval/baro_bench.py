@@ -31,6 +31,7 @@ Variants:
   alarms. A case with no such warning has no ranking: the server would have said nothing.
 * ``mmbaro``: multi-source BARO (RE2/RE3): metrics every 15 s, log-template counts (``logts``)
   and trace error and latency series, all ranked together.
+* ``mmbaro-q70``: the same, every series scored by its 70th percentile instead of its peak.
 """
 
 from __future__ import annotations
@@ -56,6 +57,7 @@ VARIANTS = (
     "baro-detect",
     "baro-online",
     "mmbaro",
+    "mmbaro-q70",
 )
 LENGTH = 20  # minutes, RCAEval's default --length
 ROWS = LENGTH * 60 // 2  # rows on each side: main.py's "minutes -> seconds // 2"
@@ -153,8 +155,9 @@ def rank_case(case: Path, variant: str, sensitivity: float | None = None) -> tup
     names, times, values = metrics(case)
     before, after = window(times, inject, ROWS)
     info: dict = {}
-    if variant == "mmbaro":
-        return mm_rank(case, names, times, values, inject), info
+    if variant in ("mmbaro", "mmbaro-q70"):
+        stat = "q70" if variant == "mmbaro-q70" else "max"
+        return mm_rank(case, names, times, values, inject, stat), info
     if variant == "baro-online":
         alert, found, final, early, more = online(names, times, values, inject, sensitivity)
         info["false_alarms"], info["more_alarms"] = early, more
@@ -278,12 +281,12 @@ def _series(path: Path, inject: float, rows: int, drop_last: int = 0):
     return names, normal[: len(normal) - drop_last] if drop_last else normal, anomal
 
 
-def mm_rank(case: Path, names, times, values, inject: float) -> list[str]:
+def mm_rank(case: Path, names, times, values, inject: float, stat: str = "max") -> list[str]:
     """RCAEval's mmbaro: metrics (one row in 15), logts and trace series, one robust ranking."""
     before, after = window(times, inject, ROWS)
     rows = np.concatenate([before, after])[::MM_STEP]
     sub, subt = values[rows], times[rows]
-    ranked = baro.rank(names, sub[subt < inject], sub[subt >= inject])
+    ranked = baro.rank(names, sub[subt < inject], sub[subt >= inject], stat=stat)
     scored = [(r.name, r.score) for r in ranked]
     system = json.loads((case / "task.json").read_text()).get("dataset", "")
     sources = [("logts.csv", 0)]
@@ -292,7 +295,7 @@ def mm_rank(case: Path, names, times, values, inject: float) -> list[str]:
     for fname, drop in sources:
         n, a, b = _series(case / fname, inject, MM_ROWS, drop)
         if n and len(a) and len(b):
-            scored += list(zip(n, baro.robust_scores(a, b).tolist(), strict=True))
+            scored += list(zip(n, baro.robust_scores(a, b, stat=stat).tolist(), strict=True))
     scored.sort(key=lambda p: math.inf if math.isnan(p[1]) else -p[1])
     return [n for n, _ in scored]
 
@@ -382,7 +385,7 @@ def main(argv: list[str] | None = None) -> None:
     args = ap.parse_args(argv)
     for tasks in args.tasks:
         variants = args.variants or [
-            v for v in VARIANTS if v != "mmbaro" or not tasks.name.startswith("re1")
+            v for v in VARIANTS if not v.startswith("mmbaro") or not tasks.name.startswith("re1")
         ]
         for variant in variants:
             run(tasks, variant, args.out or tasks.parent.parent, args.limit, args.sensitivity)

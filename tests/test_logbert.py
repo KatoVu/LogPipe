@@ -181,3 +181,15 @@ def test_chronological_split_keeps_time_order():
     keys = ["w10", "w2", "w30", "w4"]
     order = {"w2": 0, "w4": 1, "w10": 2, "w30": 3}
     assert _split(keys, [0.5], random.Random(0), order) == [["w2", "w4"], ["w10", "w30"]]
+
+
+def test_incident_hits_several_devices_with_a_new_error():
+    from logpipe.eval.synth_iot import generate, with_incident
+
+    fleet = generate(devices_per_kind=3, history_hours=0.5, validation_hours=0.2, test_hours=1)
+    hit = with_incident(fleet, devices=3, minutes=10, stagger=2)
+    extra = [e for e in hit.test if (e.anomaly or "").startswith("incident_")]
+    assert {e.anomaly for e in extra} == {"incident_d1", "incident_d2", "incident_d3"}
+    assert len({e.device_id for e in extra}) == 3 and all("I2C bus timeout" in e.line for e in extra)
+    assert len(hit.test) == len(fleet.test) + len(extra)
+    assert all(a.timestamp <= b.timestamp for a, b in zip(hit.test, hit.test[1:]))

@@ -46,7 +46,7 @@ from ..pipeline import Pipeline
 from ..progress import progress, write
 from ..registry import SchemaRegistry
 from ..storage.memory import MemoryStore
-from .synth_iot import SynthEvent, as_log_events, generate
+from .synth_iot import SynthEvent, as_log_events, generate, with_incident
 
 
 @dataclass
@@ -65,6 +65,8 @@ class IoTEvalConfig:
     attn_heads: int = 4
     candidate_grid: tuple[int, ...] = (1, 2, 3, 6)
     train: TrainConfig | None = None
+    # add a fault that hits several devices at once to the test phase (with_incident)
+    incident: bool = False
 
 
 @dataclass(frozen=True)
@@ -189,6 +191,8 @@ def run_iot_eval(
         cfg.anomaly_rate,
         seed=cfg.seed,
     )
+    if cfg.incident:
+        fleet = with_incident(fleet)
     if out_dir is not None:
         fleet.write(out_dir / "fleet")
     log(

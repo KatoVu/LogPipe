@@ -1,0 +1,258 @@
+{
+ "iot_gemini_learner": {
+  "full": {
+   "test": {
+    "P": 0.5774,
+    "R": 0.5492,
+    "F1": 0.563,
+    "recall_by_kind": {
+     "burst": 0.2222,
+     "missing": 0.6535,
+     "new_event": 1.0,
+     "reorder": 0.7436,
+     "stuck": 0.4296
+    }
+   },
+   "enrichment": {
+    "cycles": 5,
+    "rejected": {},
+    "learned_templates": [
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] TLS handshake failed alert=<VAR:MEASURE> peer=broker.local",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Flash write failed sector=<VAR:MEASURE> errno=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Brownout detected vbat=<VAR:MEASURE> threshold=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Sensor fault <*> retrying in 5434<VAR:UNIT>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Keypad code rejected user=<VAR:USER> slot=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Sensor fault code=<*> retrying in <*>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Watchdog reset reason=<VAR:MEASURE> uptime=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Thermostat SN:<VAR:DEVICESN> temp=<VAR:MEASURE> target=<VAR:MEASURE> mode=<*> humidity=<VAR:MEASURE> fw=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Auto-relock timer expired after <*>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Schedule applied profile=away slot=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Schedule applied profile=night slot=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Schedule applied profile=home slot=<VAR:MEASURE>"
+    ],
+    "aliases": {
+     "20": 18,
+     "22": 4
+    },
+    "resolve_lag_s": {
+     "p50": 259.4,
+     "p90": 496.5,
+     "p99": 559.9
+    }
+   }
+  },
+  "no_fleet_suppression": {
+   "test": {
+    "P": 0.227,
+    "R": 0.5778,
+    "F1": 0.3259,
+    "recall_by_kind": {
+     "burst": 0.2364,
+     "missing": 0.7723,
+     "new_event": 1.0,
+     "reorder": 0.7607,
+     "stuck": 0.4926
+    }
+   },
+   "enrichment": {
+    "cycles": 5,
+    "rejected": {},
+    "learned_templates": [
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] TLS handshake failed alert=<VAR:MEASURE> peer=broker.local",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Flash write failed sector=<VAR:MEASURE> errno=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Brownout detected vbat=<VAR:MEASURE> threshold=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Sensor fault <*> retrying in 5434<VAR:UNIT>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Keypad code rejected user=<VAR:USER> slot=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Sensor fault code=<*> retrying in <*>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Watchdog reset reason=<VAR:MEASURE> uptime=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Thermostat SN:<VAR:DEVICESN> temp=<VAR:MEASURE> target=<VAR:MEASURE> mode=<*> humidity=<VAR:MEASURE> fw=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Auto-relock timer expired after <*>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Schedule applied profile=away slot=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Schedule applied profile=night slot=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Schedule applied profile=home slot=<VAR:MEASURE>"
+    ],
+    "aliases": {
+     "20": 18,
+     "22": 4
+    },
+    "resolve_lag_s": {
+     "p50": 259.4,
+     "p90": 496.5,
+     "p99": 559.9
+    }
+   }
+  },
+  "original_unknowns": {
+   "test": {
+    "P": 0.2026,
+    "R": 0.4087,
+    "F1": 0.2709,
+    "recall_by_kind": {
+     "burst": 0.2242,
+     "missing": 0.5743,
+     "new_event": 0.5255,
+     "reorder": 0.5641,
+     "stuck": 0.4778
+    }
+   },
+   "enrichment": {
+    "cycles": 5,
+    "rejected": {},
+    "learned_templates": [
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] TLS handshake failed alert=<VAR:MEASURE> peer=broker.local",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Flash write failed sector=<VAR:MEASURE> errno=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Brownout detected vbat=<VAR:MEASURE> threshold=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Sensor fault <*> retrying in 5434<VAR:UNIT>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Keypad code rejected user=<VAR:USER> slot=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Sensor fault code=<*> retrying in <*>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Watchdog reset reason=<VAR:MEASURE> uptime=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Thermostat SN:<VAR:DEVICESN> temp=<VAR:MEASURE> target=<VAR:MEASURE> mode=<*> humidity=<VAR:MEASURE> fw=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Auto-relock timer expired after <*>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Schedule applied profile=away slot=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Schedule applied profile=night slot=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Schedule applied profile=home slot=<VAR:MEASURE>"
+    ],
+    "aliases": {
+     "20": 18,
+     "22": 4
+    },
+    "resolve_lag_s": {
+     "p50": 259.4,
+     "p90": 496.5,
+     "p99": 559.9
+    }
+   }
+  }
+ },
+ "iot_incident": {
+  "full": {
+   "test": {
+    "P": 0.5222,
+    "R": 0.5146,
+    "F1": 0.5183,
+    "recall_by_kind": {
+     "burst": 0.2631,
+     "incident_d1": 0.5429,
+     "incident_d2": 0.3857,
+     "incident_d3": 0.1875,
+     "incident_d4": 0.1,
+     "incident_d5": 0.0154,
+     "missing": 0.6634,
+     "new_event": 1.0,
+     "reorder": 0.7265,
+     "stuck": 0.5481
+    }
+   },
+   "enrichment": {
+    "cycles": 6,
+    "rejected": {},
+    "learned_templates": [
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] TLS handshake failed alert=<VAR:MEASURE> peer=broker.local",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Flash write failed sector=<VAR:MEASURE> errno=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Brownout detected vbat=<VAR:MEASURE> threshold=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Sensor fault <*> retrying in <*>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Keypad code rejected user=unknown slot=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Watchdog reset reason=<VAR:MEASURE> uptime=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] <*> bus timeout addr=<VAR:MEASURE> retries=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Thermostat SN:TH-<VAR:NUMBER> temp=<VAR:MEASURE> target=<VAR:MEASURE> mode=<*> humidity=<VAR:MEASURE> fw=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Auto-relock timer expired after <*>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Schedule applied profile=away slot=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Schedule applied profile=night slot=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Schedule applied profile=home slot=<VAR:MEASURE>"
+    ],
+    "aliases": {},
+    "resolve_lag_s": {
+     "p50": 198.1,
+     "p90": 409.0,
+     "p99": 464.0
+    }
+   }
+  },
+  "no_fleet_suppression": {
+   "test": {
+    "P": 0.2805,
+    "R": 0.6924,
+    "F1": 0.3992,
+    "recall_by_kind": {
+     "burst": 0.3012,
+     "incident_d1": 1.0,
+     "incident_d2": 1.0,
+     "incident_d3": 1.0,
+     "incident_d4": 1.0,
+     "incident_d5": 1.0,
+     "missing": 0.7723,
+     "new_event": 1.0,
+     "reorder": 0.7607,
+     "stuck": 0.5889
+    }
+   },
+   "enrichment": {
+    "cycles": 6,
+    "rejected": {},
+    "learned_templates": [
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] TLS handshake failed alert=<VAR:MEASURE> peer=broker.local",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Flash write failed sector=<VAR:MEASURE> errno=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Brownout detected vbat=<VAR:MEASURE> threshold=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Sensor fault <*> retrying in <*>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Keypad code rejected user=unknown slot=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Watchdog reset reason=<VAR:MEASURE> uptime=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] <*> bus timeout addr=<VAR:MEASURE> retries=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Thermostat SN:TH-<VAR:NUMBER> temp=<VAR:MEASURE> target=<VAR:MEASURE> mode=<*> humidity=<VAR:MEASURE> fw=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Auto-relock timer expired after <*>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Schedule applied profile=away slot=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Schedule applied profile=night slot=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Schedule applied profile=home slot=<VAR:MEASURE>"
+    ],
+    "aliases": {},
+    "resolve_lag_s": {
+     "p50": 198.1,
+     "p90": 409.0,
+     "p99": 464.0
+    }
+   }
+  },
+  "original_unknowns": {
+   "test": {
+    "P": 0.2305,
+    "R": 0.5079,
+    "F1": 0.317,
+    "recall_by_kind": {
+     "burst": 0.243,
+     "incident_d1": 0.8714,
+     "incident_d2": 0.8286,
+     "incident_d3": 0.875,
+     "incident_d4": 0.8429,
+     "incident_d5": 0.8462,
+     "missing": 0.4752,
+     "new_event": 0.5857,
+     "reorder": 0.5214,
+     "stuck": 0.5037
+    }
+   },
+   "enrichment": {
+    "cycles": 6,
+    "rejected": {},
+    "learned_templates": [
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] TLS handshake failed alert=<VAR:MEASURE> peer=broker.local",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Flash write failed sector=<VAR:MEASURE> errno=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Brownout detected vbat=<VAR:MEASURE> threshold=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Sensor fault <*> retrying in <*>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Keypad code rejected user=unknown slot=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Watchdog reset reason=<VAR:MEASURE> uptime=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] <*> bus timeout addr=<VAR:MEASURE> retries=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Thermostat SN:TH-<VAR:NUMBER> temp=<VAR:MEASURE> target=<VAR:MEASURE> mode=<*> humidity=<VAR:MEASURE> fw=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Auto-relock timer expired after <*>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Schedule applied profile=away slot=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Schedule applied profile=night slot=<VAR:MEASURE>",
+     "<VAR:TIMESTAMP> [<VAR:LOGLEVEL>] Schedule applied profile=home slot=<VAR:MEASURE>"
+    ],
+    "aliases": {},
+    "resolve_lag_s": {
+     "p50": 198.1,
+     "p90": 409.0,
+     "p99": 464.0
+    }
+   }
+  }
+ }
+}
