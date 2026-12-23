@@ -1,0 +1,417 @@
+{
+ "what": "Do the items each Gemini hypothesis cites back it? RE3-OB, rules+Gemini run of 2026-11-25 (no_graph+llm), all 45 hypotheses in 30 answers.",
+ "how": "Each hypothesis was read against the full text of every item it cites (log lines, templates, value hints, series) as they appeared in the prompt. supported: every fact stated is in the cited items and they point to the stated cause. beyond_evidence: the stated facts are in the cited items, but they do not establish the cause. slip: a stated fact misreads a cited item. Automatic check: every quoted phrase and every hh:mm:ss.mmm timestamp in the reasoning appears in the cited items (45/45). Judged by one reader (Claude, 2026-12-23); spot-check before relying on it.",
+ "counts": {
+  "supported": 35,
+  "beyond_evidence": 8,
+  "slip": 2
+ },
+ "beyond_evidence_low_confidence": 7,
+ "hypotheses": [
+  {
+   "case": "re3-ob-0001",
+   "hypothesis": 0,
+   "confidence": "low",
+   "truth": "emailservice",
+   "cause": "An emailservice pod replacement or restart around 14:59:22 UTC disrupted order confirmation handling or coincided with an RPC serialization failure in checkoutservice at 14:59:52 UTC.",
+   "verdict": "supported",
+   "note": ""
+  },
+  {
+   "case": "re3-ob-0002",
+   "hypothesis": 0,
+   "confidence": "medium",
+   "truth": "adservice",
+   "cause": "Pod adservice-b9bcc6cc9-j9625 terminated/restarted (such as a rolling deployment, pod eviction, or JVM exit), temporarily removing the ads gRPC endpoint and causing frontend ad retrieval failures.",
+   "verdict": "supported",
+   "note": ""
+  },
+  {
+   "case": "re3-ob-0003",
+   "hypothesis": 0,
+   "confidence": "high",
+   "truth": "emailservice",
+   "cause": "emailservice crashed on startup because it was configured or invoked with dummy_mode = False, hitting an unimplemented code path in /email_server/email_server.py and leaving no healthy upstream for checkoutservice.",
+   "verdict": "supported",
+   "note": ""
+  },
+  {
+   "case": "re3-ob-0004",
+   "hypothesis": 0,
+   "confidence": "medium",
+   "truth": "adservice",
+   "cause": "Shutdown or restart of adservice pod adservice-b9bcc6cc9-cbw2v disrupted ad requests, causing frontend ad retrieval failures and gRPC errors on replacement pod adservice-fb665c8c7-hvhzn.",
+   "verdict": "supported",
+   "note": ""
+  },
+  {
+   "case": "re3-ob-0005",
+   "hypothesis": 0,
+   "confidence": "medium",
+   "truth": "emailservice",
+   "cause": "An emailservice pod rollout, restart, or crash around 14:47:51 UTC left no healthy upstream ready to accept connections from checkoutservice.",
+   "verdict": "supported",
+   "note": ""
+  },
+  {
+   "case": "re3-ob-0006",
+   "hypothesis": 0,
+   "confidence": "high",
+   "truth": "emailservice",
+   "cause": "emailservice failed to start or crashed due to an unimplemented non-dummy mode configuration, leaving no healthy upstream for checkoutservice order confirmations.",
+   "verdict": "supported",
+   "note": ""
+  },
+  {
+   "case": "re3-ob-0007",
+   "hypothesis": 0,
+   "confidence": "low",
+   "truth": "cartservice",
+   "cause": "A pod replacement or restart on cartservice around 05:43:23Z-05:43:24Z, though its trigger (such as rollout, eviction, health probe failure, or upstream error) is not shown in the logs.",
+   "verdict": "supported",
+   "note": ""
+  },
+  {
+   "case": "re3-ob-0007",
+   "hypothesis": 1,
+   "confidence": "low",
+   "truth": "cartservice",
+   "cause": "Earlier request/payment errors around 05:40:26Z caused by an unaccepted visa_electron card rather than a 05:43:12Z outage.",
+   "verdict": "beyond_evidence",
+   "note": "blames an earlier card error; nothing cited links it to the failure"
+  },
+  {
+   "case": "re3-ob-0008",
+   "hypothesis": 0,
+   "confidence": "medium",
+   "truth": "emailservice",
+   "cause": "A new emailservice deployment or pod rollout (emailservice-6fdc7f794-kvx5t running in dummy mode) caused an RPC method mismatch or unimplemented method when checkoutservice attempted to send order confirmations.",
+   "verdict": "supported",
+   "note": ""
+  },
+  {
+   "case": "re3-ob-0008",
+   "hypothesis": 1,
+   "confidence": "medium",
+   "truth": "emailservice",
+   "cause": "A client request submitted an unsupported visa_electron card, triggering an UnacceptedCreditCard error in paymentservice and a corresponding request error in frontend.",
+   "verdict": "supported",
+   "note": ""
+  },
+  {
+   "case": "re3-ob-0009",
+   "hypothesis": 0,
+   "confidence": "high",
+   "truth": "adservice",
+   "cause": "Pod adservice-b9bcc6cc9-hnxdr shut down around 11:33:31 UTC, causing frontend ad retrieval failures",
+   "verdict": "supported",
+   "note": ""
+  },
+  {
+   "case": "re3-ob-0009",
+   "hypothesis": 1,
+   "confidence": "medium",
+   "truth": "adservice",
+   "cause": "An earlier unaccepted visa_electron payment error at 11:30:20 UTC caused a frontend request error, separate from the 11:33:31 UTC adservice shutdown",
+   "verdict": "supported",
+   "note": ""
+  },
+  {
+   "case": "re3-ob-0010",
+   "hypothesis": 0,
+   "confidence": "low",
+   "truth": "currencyservice",
+   "cause": "An earlier or unlogged error or latency spike in frontend or an upstream service preceded or caused failure around 13:16:15Z without registering as an error/warn line in S1\u2013S5.",
+   "verdict": "beyond_evidence",
+   "note": "argues from absence (zero error series); no cited line shows the cause"
+  },
+  {
+   "case": "re3-ob-0011",
+   "hypothesis": 0,
+   "confidence": "medium",
+   "truth": "cartservice",
+   "cause": "A cartservice pod restart/replacement (cartservice-68c55747f8-hcwf2 shutting down while cartservice-59d958f58c-9wkqj came up) disrupted in-flight or subsequent requests, leading to frontend request errors.",
+   "verdict": "supported",
+   "note": ""
+  },
+  {
+   "case": "re3-ob-0011",
+   "hypothesis": 1,
+   "confidence": "low",
+   "truth": "cartservice",
+   "cause": "An unlogged external or infrastructure event (such as a Kubernetes eviction, OOM kill, deployment rollout, network/Redis issue, or downstream error) triggered the cartservice shutdown and/or frontend request errors.",
+   "verdict": "beyond_evidence",
+   "note": "an unlogged external event; argued from missing detail"
+  },
+  {
+   "case": "re3-ob-0012",
+   "hypothesis": 0,
+   "confidence": "medium",
+   "truth": "adservice",
+   "cause": "Shutdown of adservice pod adservice-b9bcc6cc9-bskvm caused frontend ad retrieval failures around 04:26:14Z, though the underlying trigger for the JVM shutdown is not present in the log bundle.",
+   "verdict": "supported",
+   "note": ""
+  },
+  {
+   "case": "re3-ob-0013",
+   "hypothesis": 0,
+   "confidence": "medium",
+   "truth": "emailservice",
+   "cause": "An emailservice pod replacement or restart into dummy mode around 07:52:00Z disrupted order confirmation email handling, coinciding with checkoutservice failing to serialize responses when sending order confirmations.",
+   "verdict": "supported",
+   "note": ""
+  },
+  {
+   "case": "re3-ob-0013",
+   "hypothesis": 1,
+   "confidence": "low",
+   "truth": "emailservice",
+   "cause": "A response serialization issue in checkoutservice when invoking order confirmation calls caused the failures around 07:52:03Z, independent of or alongside the emailservice pod start.",
+   "verdict": "beyond_evidence",
+   "note": "puts the fault in checkoutservice; the cited lines only show it receiving an RPC error"
+  },
+  {
+   "case": "re3-ob-0014",
+   "hypothesis": 0,
+   "confidence": "high",
+   "truth": "emailservice",
+   "cause": "Startup crash or initialization error in emailservice (pod emailservice-6b6bbffbcb-mcxbf) prevented a healthy emailservice instance from serving requests, causing checkoutservice order confirmation calls to fail.",
+   "verdict": "supported",
+   "note": ""
+  },
+  {
+   "case": "re3-ob-0015",
+   "hypothesis": 0,
+   "confidence": "medium",
+   "truth": "adservice",
+   "cause": "Shutdown/restart of adservice pod adservice-b9bcc6cc9-2mxdb disrupted ad requests, causing frontend ad retrieval failures and transition to replacement pod adservice-fb665c8c7-df4fw.",
+   "verdict": "supported",
+   "note": ""
+  },
+  {
+   "case": "re3-ob-0015",
+   "hypothesis": 1,
+   "confidence": "low",
+   "truth": "adservice",
+   "cause": "gRPC stream execution error on the newly started adservice-fb665c8c7-df4fw instance contributed to ad service errors around the incident.",
+   "verdict": "supported",
+   "note": ""
+  },
+  {
+   "case": "re3-ob-0016",
+   "hypothesis": 0,
+   "confidence": "high",
+   "truth": "adservice",
+   "cause": "Adservice pod adservice-b9bcc6cc9-h4k2c shut down at 05:17:40Z and its replacement pod adservice-574c5fd7b4-tmkhn could not bind to port 15000, leaving ad retrieval broken in frontend.",
+   "verdict": "supported",
+   "note": ""
+  },
+  {
+   "case": "re3-ob-0016",
+   "hypothesis": 1,
+   "confidence": "medium",
+   "truth": "adservice",
+   "cause": "Port 15000 was still occupied or blocked on the target host/network interface when adservice-574c5fd7b4-tmkhn attempted to start.",
+   "verdict": "beyond_evidence",
+   "note": "infers a port conflict from a bind failure; the cause of the failure is not cited"
+  },
+  {
+   "case": "re3-ob-0017",
+   "hypothesis": 0,
+   "confidence": "high",
+   "truth": "emailservice",
+   "cause": "emailservice-775dbbdcb4-mtwlp was configured or invoked with dummy_mode = False, triggering an unimplemented exception on startup and leaving no healthy upstream for checkoutservice order confirmations.",
+   "verdict": "supported",
+   "note": ""
+  },
+  {
+   "case": "re3-ob-0018",
+   "hypothesis": 0,
+   "confidence": "medium",
+   "truth": "cartservice",
+   "cause": "Pod cartservice-68c55747f8-mptqm terminated or restarted (such as during a rollout, eviction, or crash), interrupting in-flight or subsequent cart requests from frontend and causing frontend request errors.",
+   "verdict": "supported",
+   "note": ""
+  },
+  {
+   "case": "re3-ob-0019",
+   "hypothesis": 0,
+   "confidence": "medium",
+   "truth": "emailservice",
+   "cause": "A new or restarted emailservice pod (emailservice-6fdc7f794-kd4rc) replaced the prior pod (emailservice-848fb97bb5-5xc49) and lacked or did not expose the expected RPC method, causing checkoutservice calls to fail with Unimplemented ('Method not found!').",
+   "verdict": "supported",
+   "note": ""
+  },
+  {
+   "case": "re3-ob-0019",
+   "hypothesis": 1,
+   "confidence": "low",
+   "truth": "emailservice",
+   "cause": "A deployment, configuration, or service-routing/version mismatch between checkoutservice and emailservice exposed an unimplemented RPC method around 07:26.",
+   "verdict": "beyond_evidence",
+   "note": "infers a version mismatch; cited lines show the error, not the mismatch"
+  },
+  {
+   "case": "re3-ob-0020",
+   "hypothesis": 0,
+   "confidence": "high",
+   "truth": "adservice",
+   "cause": "Pod adservice-b9bcc6cc9-275zk shut down and its replacement pod adservice-574c5fd7b4-xj6lg failed to bind to port 15000, disrupting ad serving in frontend.",
+   "verdict": "supported",
+   "note": ""
+  },
+  {
+   "case": "re3-ob-0020",
+   "hypothesis": 1,
+   "confidence": "low",
+   "truth": "adservice",
+   "cause": "An unrelated unaccepted visa_electron card in paymentservice caused an earlier isolated frontend request error around 12:23:09Z.",
+   "verdict": "supported",
+   "note": ""
+  },
+  {
+   "case": "re3-ob-0021",
+   "hypothesis": 0,
+   "confidence": "high",
+   "truth": "currencyservice",
+   "cause": "A checkout request attempted to pay with an unsupported visa_electron card, causing paymentservice to throw UnacceptedCreditCard and frontend to fail the request.",
+   "verdict": "supported",
+   "note": ""
+  },
+  {
+   "case": "re3-ob-0022",
+   "hypothesis": 0,
+   "confidence": "medium",
+   "truth": "emailservice",
+   "cause": "An emailservice rollout or restart into dummy mode left it without the expected RPC method implementation (or caused a version/service mismatch) right before checkoutservice saw Unimplemented ('Method not found!') errors when sending order confirmations.",
+   "verdict": "supported",
+   "note": ""
+  },
+  {
+   "case": "re3-ob-0022",
+   "hypothesis": 1,
+   "confidence": "low",
+   "truth": "emailservice",
+   "cause": "An earlier UnacceptedCreditCard failure on paymentservice and request error on frontend around 15:09:55Z represents a separate, earlier bad request rather than the 15:13:25Z incident.",
+   "verdict": "supported",
+   "note": ""
+  },
+  {
+   "case": "re3-ob-0023",
+   "hypothesis": 0,
+   "confidence": "medium",
+   "truth": "adservice",
+   "cause": "adservice pod adservice-b9bcc6cc9-sqfmd terminated and the incoming replacement pod adservice-574c5fd7b4-26pcp failed to bind port 15000, leaving ad requests failing in frontend.",
+   "verdict": "slip",
+   "note": "says the volume drop came before the JVM shutdown; both fall in the same minute (S1 49 at 13:04, shutdown 13:04:55)"
+  },
+  {
+   "case": "re3-ob-0023",
+   "hypothesis": 1,
+   "confidence": "low",
+   "truth": "adservice",
+   "cause": "Port 15000 conflict or network/binding restriction prevented the new adservice pod from starting cleanly after or during pod replacement.",
+   "verdict": "slip",
+   "note": "says the port details are redacted; the cited line shows port 15000"
+  },
+  {
+   "case": "re3-ob-0024",
+   "hypothesis": 0,
+   "confidence": "high",
+   "truth": "emailservice",
+   "cause": "emailservice pod emailservice-6b6bbffbcb-2n4dd encountered a startup/runtime error during initialization (around health_pb2_grpc.add_HealthServicer_to_server), leaving checkoutservice without a healthy emailservice upstream.",
+   "verdict": "supported",
+   "note": ""
+  },
+  {
+   "case": "re3-ob-0025",
+   "hypothesis": 0,
+   "confidence": "medium",
+   "truth": "adservice",
+   "cause": "Shutdown or replacement of adservice pod adservice-b9bcc6cc9-2bw9g disrupted ad retrieval in frontend and shifted traffic/errors onto adservice-fb665c8c7-t2tw9.",
+   "verdict": "supported",
+   "note": ""
+  },
+  {
+   "case": "re3-ob-0025",
+   "hypothesis": 1,
+   "confidence": "low",
+   "truth": "adservice",
+   "cause": "A gRPC or runtime fault on adservice host adservice-fb665c8c7-t2tw9 accompanied the transition around 04:51:44Z\u201304:52:01Z.",
+   "verdict": "supported",
+   "note": ""
+  },
+  {
+   "case": "re3-ob-0026",
+   "hypothesis": 0,
+   "confidence": "high",
+   "truth": "emailservice",
+   "cause": "Faulty rollout/startup crash in emailservice (emailservice-6b6bbffbcb-sng7h) raising an exception in start() / add_HealthServicer_to_server",
+   "verdict": "supported",
+   "note": ""
+  },
+  {
+   "case": "re3-ob-0027",
+   "hypothesis": 0,
+   "confidence": "medium",
+   "truth": "emailservice",
+   "cause": "A rollout or restart of emailservice (or a change introduced with pod emailservice-7fd49c7d5c-zxlzl starting in dummy mode) disrupted order confirmation RPC responses, causing checkoutservice serialization/RPC failures.",
+   "verdict": "supported",
+   "note": ""
+  },
+  {
+   "case": "re3-ob-0027",
+   "hypothesis": 1,
+   "confidence": "low",
+   "truth": "emailservice",
+   "cause": "An upstream or payload serialization issue in checkoutservice or an interacting service coincided with the emailservice pod transition around 15:39:19 UTC.",
+   "verdict": "beyond_evidence",
+   "note": "a serialization issue in checkoutservice; cited lines show only the error and steady rates"
+  },
+  {
+   "case": "re3-ob-0028",
+   "hypothesis": 0,
+   "confidence": "medium",
+   "truth": "emailservice",
+   "cause": "Startup or runtime failure in the new emailservice instance (emailservice-8c595f99f-4dvmh) prevented healthy upstream connections, breaking checkoutservice order confirmation calls.",
+   "verdict": "supported",
+   "note": ""
+  },
+  {
+   "case": "re3-ob-0028",
+   "hypothesis": 1,
+   "confidence": "low",
+   "truth": "emailservice",
+   "cause": "An unaccepted credit card (visa_electron) caused a separate request error around 14:08:40Z.",
+   "verdict": "supported",
+   "note": ""
+  },
+  {
+   "case": "re3-ob-0029",
+   "hypothesis": 0,
+   "confidence": "high",
+   "truth": "emailservice",
+   "cause": "emailservice pod instability or failed rollout/startup prevented healthy upstream endpoints from serving checkoutservice's order confirmation requests.",
+   "verdict": "supported",
+   "note": ""
+  },
+  {
+   "case": "re3-ob-0030",
+   "hypothesis": 0,
+   "confidence": "low",
+   "truth": "currencyservice",
+   "cause": "A request failure or upstream/downstream stall around 06:08:55 UTC (related to paymentservice dropping to zero log lines or another service failing) occurred without explicit error log lines captured in the bundle.",
+   "verdict": "beyond_evidence",
+   "note": "argues from volume drops and zero error series; no cited line shows the cause"
+  },
+  {
+   "case": "re3-ob-0030",
+   "hypothesis": 1,
+   "confidence": "low",
+   "truth": "currencyservice",
+   "cause": "Rejected visa_electron payment requests in paymentservice caused frontend request errors earlier in the window (at 06:06:20Z), though it is not established that this same error caused a failure at 06:08:55Z.",
+   "verdict": "supported",
+   "note": ""
+  }
+ ]
+}
