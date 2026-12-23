@@ -137,6 +137,7 @@ multi-source baseline, which ranks metric, log-count and trace series together
 | rules + Gemini | 0.04 | 0.14 | 0.41 | 0.20 | 0.16 | 0.43 | 0.50 | 0.37 |
 | rules + graph + Gemini | 0.06 | 0.13 | 0.41 | 0.20 | 0.16 | 0.43 | 0.50 | 0.37 |
 | error count (no LogPipe) | 0.00 | 0.23 | 0.41 | 0.26 | 0.00 | 0.23 | 0.66 | 0.31 |
+| Gemini alone (no LogPipe, 23 Dec) | 0.19 | 0.31 | 0.40 | 0.31 | 0.03 | 0.19 | 0.40 | 0.18 |
 | MM-BARO (metrics, logs, traces) | 0.17 | 0.88 | 0.97 | 0.76 | 0.07 | 0.96 | 0.98 | 0.76 |
 
 Logs don't localise resource faults: a CPU hog or a full disk rarely logs anything that names
@@ -149,10 +150,8 @@ make eval-rcaeval DATASET=re2-ob                                     # rules
 make eval-rcaeval DATASET=re2-ob LLM=llm:web:gemini BROWSER=chromium # + Gemini
 ```
 
-Gemini alone was not run on RE2: the logs hold almost no evidence for these faults (the
-synthesiser answered "insufficient evidence" in 178 of 180 answers, and counting error lines is
-at chance, Avg@5 0.26 / 0.31 against 0.25), so a log-only LLM can't be expected to localise
-them, and 180 more web-chat calls would not change that. RE2-TT's Gemini run stopped at 10 of
+Gemini alone does little better: on RE2-OB 10 of its 17 right answers are packet-loss faults,
+and on RE2-TT it gets AC@1 0.04 (Avg@5 0.18). RE2-TT's rules + Gemini run stopped at 10 of
 90 cases and is not reported; its error-count baseline gets AC@1 0.01, Avg@5 0.10. Scores of every prediction
 file (RCAEval's scorer) are in `eval/paper/rcaeval_scores/`. The prediction files and
 transcripts are attached to the `v1.0-paper` release.
@@ -206,7 +205,8 @@ transcripts are attached to the `v1.0-paper` release.
       window (`LOGPIPE_RCA_BEFORE_MINUTES` and the other `LOGPIPE_RCA_*` settings) hasn't been
       scored.
     - Web-chat Gemini picks its own model, so its runs aren't exactly reproducible; the recorded
-      replies are. It also cuts a paste at about 32,000 characters without saying so; logpipe's
+      replies are. It was used signed out in its default "Auto" mode, which picks Helium or a
+      lighter model per request and shows no version. It also cuts a paste at about 32,000 characters without saying so; logpipe's
       largest synthesiser prompt on these suites is 26,600, under that.
     - In the 12 Nov runs one `mcp-raw` case failed and counts as a miss; `mcp+ask`'s AC@5 of
       0.90 means 3 answers didn't include the right service at all. None of the 90 agent cases
