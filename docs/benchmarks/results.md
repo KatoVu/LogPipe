@@ -144,8 +144,9 @@ this is a fit, not a held-out score. That's why the RCAEval results below matter
 |---|---|---|---|---|
 | rules only | 0.40 | 0.40 | 0.56 | — |
 | rules + graph from traces (26 Nov) | 0.77 | 0.80 | 0.85 | — |
-| rules + Gemini (web, 25 Nov) | 0.90 | 0.93 | 0.95 | ~13k prompt tokens |
-| rules + graph from traces + Gemini (26 Nov) | **0.93** | **1.00** | **0.99** | ~13k prompt tokens |
+| rules + Gemini (web), 3 runs (25 Nov, 22 Dec ×2) | 0.84 (0.80–0.90) | 0.93 | 0.93 | ~13k prompt tokens |
+| rules + graph from traces + Gemini (26 Nov) | 0.93 | **1.00** | 0.99 | ~13k prompt tokens |
+| Gemini alone, no LogPipe (22 Dec) | **1.00** | **1.00** | **1.00** | ~7k prompt tokens |
 | Claude Code over MCP, 3 runs (4–5 Dec) | 0.91 (0.87–0.97) | 0.93 | 0.94 | ~190k input tokens, $0.19, 10 tool calls |
 
 The three Claude Code runs (`claude-opus-5-5`, medium effort, only logpipe's tools) scored 0.97,
@@ -154,8 +155,9 @@ at about 15 times its input. The older table (12 Nov: Gemini 0.70, Claude Code 0
 predates `settle()`.
 
 **Held out**: RE3-TT, 30 code faults on Train Ticket, run 27 Nov, nothing tuned on it. Rules +
-graph from traces + Gemini: AC@1 1.00, AC@3 1.00, AC@5 1.00, Avg@5 1.00
-([details](rcaeval.md#results-re3-tt)).
+graph from traces + Gemini: AC@1 1.00, AC@3 1.00, AC@5 1.00, Avg@5 1.00; Gemini alone: AC@1 0.50
+([details](rcaeval.md#results-re3-tt)). On the small shop the LLM alone suffices; on Train
+Ticket's 68 services the logs don't fit in one prompt and the ranking is what finds the cause.
 
 ## Root cause from metrics: BARO on RCAEval
 

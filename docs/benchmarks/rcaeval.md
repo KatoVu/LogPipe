@@ -55,15 +55,27 @@ cause services: `emailservice` 15, `adservice` 9, `cartservice` 3, `currencyserv
 |---|---|---|---|---|---|
 | rules only | 0.40 | 0.40 | 0.56 | 52 s | — |
 | rules + graph from traces | 0.77 | 0.80 | 0.85 | 67 s | — |
-| rules + Gemini | 0.90 | 0.93 | 0.95 | 137 s | web chat, ~13k prompt tokens |
-| **rules + graph from traces + Gemini** | **0.93** | **1.00** | **0.99** | 107 s | web chat, ~13k prompt tokens |
+| error count (no LogPipe) | 0.10 | 0.70 | 0.59 | — | — |
+| Gemini alone (no LogPipe, 22 Dec) | **1.00** | **1.00** | **1.00** | 15 s | web chat, ~7k prompt tokens, 1 call |
+| rules + Gemini, 3 runs (25 Nov, 22 Dec ×2) | 0.84 (0.90, 0.80, 0.83) | 0.93 | 0.93 | 137 s | web chat, ~13k prompt tokens |
+| rules + graph from traces + Gemini | 0.93 | **1.00** | 0.99 | 107 s | web chat, ~13k prompt tokens |
 | Claude Code + MCP, raw tools (4 Dec) | **0.97** | 0.97 | 0.97 | 113 s | $0.19 (200k in / 1.5k out, 10 tool calls) |
 | Claude Code + MCP, with `ask` (4 Dec) | 0.90 | 0.97 | 0.95 | 115 s | $0.17 (172k in / 1.5k out, 10 tool calls) |
 | Claude Code + MCP, raw tools (5 Dec) | 0.87 | 0.87 | 0.88 | 71 s | $0.19 (187k in / 1.5k out, 10 tool calls) |
 
 Claude Code (`claude-opus-5-5`, medium effort, only logpipe's tools) averages 0.91 over its
 three runs, the synthesiser's level at about 15 times the input. Offered `ask`, it never called
-it. The spread (0.87–0.97) is run-to-run variation on the same code.
+it. The spread (0.87–0.97) is run-to-run variation on the same code; rules + Gemini varies as
+much (0.80–0.90 over three runs, each gaining 12–15 cases on the rules and losing none).
+
+*Error count* ranks the candidates by their lines matching
+`error|exception|fail|fatal|panic|refused|timeout|timed out|warn` in the RCA's window
+(`eval/paper/error_count_baseline.py`).
+*Gemini alone* gets the same window in one prompt and nothing else from LogPipe
+(`eval/paper/llm_alone.py`):
+repeated lines collapsed per service, separately before and after the fault, ids and numbers
+masked, at most 26,000 characters of lines (the web chat silently cuts a paste at about
+32,000). Here that holds about two thirds of the window's distinct lines.
 
 **Before `settle()`** (12 Nov, enriched with a fixed 3 learner cycles; don't compare with the
 table above):
@@ -101,7 +113,15 @@ on them. Rules + graph from traces (`--traces`) + Gemini (web chat,
 |---|---|---|---|---|---|
 | **1.00** | 1.00 | 1.00 | **1.00** | 275 s | ~18k / 5.9k |
 
-Every case is right first, with or without the graph.
+Every case is right first, with or without the graph, and so do the rules alone (1.00).
+
+| baseline (no LogPipe) | AC@1 | AC@3 | AC@5 | Avg@5 |
+|---|---|---|---|---|
+| error count | 0.33 | 0.67 | 1.00 | 0.67 |
+| Gemini alone (22 Dec) | 0.50 | 0.60 | 0.67 | 0.57 |
+
+With 68 candidates and verbose Java logs, the collapsed window is about 112,000 characters, so
+Gemini alone sees only about a quarter of its distinct lines.
 
 ## Results: RE2-OB and RE2-SS (logs)
 
@@ -116,6 +136,7 @@ multi-source baseline, which ranks metric, log-count and trace series together
 | rules + graph from traces | 0.01 | 0.01 | 0.39 | 0.14 | 0.09 | 0.42 | 0.44 | 0.34 |
 | rules + Gemini | 0.04 | 0.14 | 0.41 | 0.20 | 0.16 | 0.43 | 0.50 | 0.37 |
 | rules + graph + Gemini | 0.06 | 0.13 | 0.41 | 0.20 | 0.16 | 0.43 | 0.50 | 0.37 |
+| error count (no LogPipe) | 0.00 | 0.23 | 0.41 | 0.26 | 0.00 | 0.23 | 0.66 | 0.31 |
 | MM-BARO (metrics, logs, traces) | 0.17 | 0.88 | 0.97 | 0.76 | 0.07 | 0.96 | 0.98 | 0.76 |
 
 Logs don't localise resource faults: a CPU hog or a full disk rarely logs anything that names
@@ -128,7 +149,11 @@ make eval-rcaeval DATASET=re2-ob                                     # rules
 make eval-rcaeval DATASET=re2-ob LLM=llm:web:gemini BROWSER=chromium # + Gemini
 ```
 
-RE2-TT's Gemini run stopped at 10 of 90 cases and is not reported. Scores of every prediction
+Gemini alone was not run on RE2: the logs hold almost no evidence for these faults (the
+synthesiser answered "insufficient evidence" in 178 of 180 answers, and counting error lines is
+at chance, Avg@5 0.26 / 0.31 against 0.25), so a log-only LLM can't be expected to localise
+them, and 180 more web-chat calls would not change that. RE2-TT's Gemini run stopped at 10 of
+90 cases and is not reported; its error-count baseline gets AC@1 0.01, Avg@5 0.10. Scores of every prediction
 file (RCAEval's scorer) are in `eval/paper/rcaeval_scores/`. The prediction files and
 transcripts are attached to the `v1.0-paper` release.
 
@@ -139,24 +164,30 @@ transcripts are attached to the `v1.0-paper` release.
    root cause in 15 cases, and the rules never rank it first. They lead with its caller
    `checkoutservice` (9 times) or with `frontend` (6), whose errors are louder and come from more
    lines. The `adservice` cases (9) are all right. F2 (3 cases) is at chance level.
-2. **An LLM on top of the ranking more than doubles AC@1** (0.40 → 0.90), with the same evidence
-   bundle: Gemini names `emailservice` first in 9 cases where the rules named its caller. It
+2. **An LLM on top of the ranking more than doubles AC@1** (0.40 → 0.84, mean of three runs),
+   with the same evidence bundle: Gemini names `emailservice` first in 9 cases where the rules named its caller. It
    reads a checkout error that *says* the email call failed as pointing at the email service,
    which the anomaly × rarity × proximity score, counting lines per service, can't.
-3. **A strong agent reads far more for no gain.** Over three runs Claude Code averages 0.91,
+3. **But on a small system Gemini doesn't need the ranking.** Given the whole window,
+   collapsed, in one ~7k-token prompt, it ranks the root cause first in all 30 RE3-OB cases: the
+   faulty service restarts after the injection and then logs errors, and there are only a dozen
+   services to look at (Gemini may also know Online Boutique, a popular demo). On Train Ticket
+   the same prompt gets 0.50, where the rules get 1.00. The ranking earns its keep when the logs
+   don't fit in one prompt.
+4. **A strong agent reads far more for no gain.** Over three runs Claude Code averages 0.91,
    the synthesiser's level, reading ~190k tokens per case against the ~13k the synthesiser's
    five calls read. It reads the logs itself and writes its own SQL; in the current runs it never
    called `ask` (the 12 Nov run called it 8 times over 30 cases). The ranking matters for the
    cheap synthesiser, which can't search, more than for a capable agent.
-4. **LogBERT and semantic search make no difference here.** Each case has only ~10 minutes of
+5. **LogBERT and semantic search make no difference here.** Each case has only ~10 minutes of
    normal logs to train LogBERT on, and the question names a time but no service, so the
    LogBERT surprise and neighbour factors rarely apply.
-5. **F1 is the hard type for everyone**, the only one where Claude Code stays below 0.7.
-6. **The component graph doesn't help here** (run 2026-11-25, rules only). No link is learnable:
+6. **F1 is the hard type for everyone**, the only one where Claude Code stays below 0.7.
+7. **The component graph doesn't help here** (run 2026-11-25, rules only). No link is learnable:
    the logs never name a callee. Even with the 11 true links entered by hand (`--true-links`)
    AC@1 stays 0.40, factor on or off: the lift applies to errors, warnings and new templates on a
    dependency, and the faulty `emailservice` logs none of those.
-7. **A graph from traces does help** (`--traces`): rules only, AC@1 0.40 → 0.77 and Avg@5
+8. **A graph from traces does help** (`--traces`): rules only, AC@1 0.40 → 0.77 and Avg@5
    0.56 → 0.85. The lift comes from the calls on each link, not the links themselves: with the
    call factor off the score is unchanged. It fixes the 9 `emailservice` faults that stop its
    calls (F1, F2, F5) and 2 of 3 `currencyservice` faults; F3/F4 leave calls looking normal.
@@ -175,7 +206,8 @@ transcripts are attached to the `v1.0-paper` release.
       window (`LOGPIPE_RCA_BEFORE_MINUTES` and the other `LOGPIPE_RCA_*` settings) hasn't been
       scored.
     - Web-chat Gemini picks its own model, so its runs aren't exactly reproducible; the recorded
-      replies are.
+      replies are. It also cuts a paste at about 32,000 characters without saying so; logpipe's
+      largest synthesiser prompt on these suites is 26,600, under that.
     - In the 12 Nov runs one `mcp-raw` case failed and counts as a miss; `mcp+ask`'s AC@5 of
       0.90 means 3 answers didn't include the right service at all. None of the 90 agent cases
       of 4–5 Dec failed.
@@ -197,6 +229,7 @@ The variants:
 | `baro-online` | the **server's own watcher** (`MetricWatch`, default settings) checking every 30 s, opening, following and resolving warnings; scored on the causes of the first warning opened after the injection (else one still open at it), once the case's data is in | q70 |
 | `baro-online-first` | the same warning's causes when it opened | q70 |
 | `mmbaro` | multi-source BARO on metrics + log and trace time series (RE2/RE3) | max |
+| `mmbaro-q70` | the same, with logpipe's score | q70 |
 
 **Parity.** `baro` ranks the same top five as RCAEval's own `baro()` on every case: 375/375 on
 RE1, 270/270 on RE2 and 90/90 on RE3.
@@ -210,13 +243,15 @@ AC@1 / Avg@5, service level, run 2026-12-03 (`baro-online` and `baro-online-firs
 | `baro` (= reference) | 0.74 / 0.90 | 0.85 / 0.96 | 0.56 / 0.78 | 0.14 / 0.74 | 0.07 / 0.76 | 0.67 / 0.80 | 0.00 / 0.77 | 0.00 / 0.74 | 0.77 / 0.95 |
 | `baro-detect` | 0.70 / 0.88 | 0.86 / 0.95 | 0.51 / 0.75 | 0.33 / 0.78 | 0.22 / 0.79 | 0.63 / 0.75 | 0.30 / 0.75 | 0.20 / 0.71 | 0.63 / 0.92 |
 | `mmbaro` | — | — | — | 0.17 / 0.76 | 0.07 / 0.76 | 0.70 / 0.81 | 0.00 / 0.77 | 0.00 / 0.74 | 0.77 / 0.95 |
+| `mmbaro-q70` (22 Dec) | — | — | — | 0.86 / 0.95 | 0.86 / 0.96 | 0.79 / 0.84 | 0.93 / 0.93 | 0.93 / 0.99 | 0.97 / 0.99 |
 | `baro-median` | 0.86 / 0.93 | 0.91 / 0.98 | 0.67 / 0.85 | 0.83 / 0.93 | 0.86 / 0.97 | 0.79 / 0.86 | 0.47 / 0.53 | 0.70 / 0.89 | 0.50 / 0.64 |
 | **`baro-q70`** | **0.82 / 0.92** | **0.90 / 0.98** | **0.66 / 0.84** | **0.86 / 0.93** | **0.87 / 0.97** | **0.79 / 0.84** | **0.93 / 0.93** | **0.93 / 0.99** | **0.97 / 0.99** |
 | **`baro-online`** | 0.74 / 0.84 | 0.86 / 0.94 | 0.53 / 0.68 | 0.86 / 0.93 | 0.84 / 0.95 | 0.72 / 0.79 | 0.67 / 0.67 | 0.73 / 0.81 | 0.87 / 0.92 |
 | `baro-online-first` | 0.74 / 0.84 | 0.88 / 0.94 | 0.47 / 0.65 | 0.61 / 0.88 | 0.64 / 0.91 | 0.76 / 0.80 | 0.40 / 0.53 | 0.50 / 0.74 | 0.77 / 0.85 |
 
 AC@1 averaged over the nine suites: `baro` 0.42, `baro-median` 0.73, **`baro-q70` 0.86**,
-`baro-online` 0.76.
+`baro-online` 0.76. On the six RE2/RE3 suites, q70 lifts `mmbaro` from 0.28 to 0.89, the same as
+`baro-q70` there (0.89): the gain is the score, not the extra inputs.
 
 The watcher (`baro-online`) at the server's defaults (sensitivity 5, a change must hold 2
 minutes):
