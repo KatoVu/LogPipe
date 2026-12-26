@@ -11,7 +11,7 @@ The protocol mirrors production rather than the original repo:
 3. Thresholds are tuned on a separate validation split (normal +
    abnormal) and applied to the test split.  The original tunes on the test
    set, so that "oracle" F1 is reported alongside for comparability.
-4. Ablations: unknown handling (``unk`` / ``mask`` / ``drop``) x novelty
+4. Ablations: unknown handling (``unk`` / ``original`` / ``mask`` / ``drop``) x novelty
    signal (on / off).
 """
 
@@ -58,12 +58,19 @@ class LogBERTEvalConfig:
     tune_normal_share: float = 0.1
     tune_abnormal_share: float = 0.2
     seed: int = 42
+    # split by time (the order sessions first appear in the log) instead of at random
+    chronological: bool = False
     unknown_modes: tuple[UnknownMode, ...] = get_args(UnknownMode)
 
 
-def _split(keys: list[str], shares: Sequence[float], rng: random.Random) -> list[list[str]]:
-    keys = sorted(keys)
-    rng.shuffle(keys)
+def _split(
+    keys: list[str], shares: Sequence[float], rng: random.Random, order: dict[str, int] | None = None
+) -> list[list[str]]:
+    if order is None:
+        keys = sorted(keys)
+        rng.shuffle(keys)
+    else:
+        keys = sorted(keys, key=order.__getitem__)
     out, start = [], 0
     for share in shares:
         n = int(len(keys) * share)
@@ -106,8 +113,11 @@ def run_logbert_eval(
 ) -> dict:
     cfg = cfg or LogBERTEvalConfig()
     rng = random.Random(cfg.seed)
-    train_k, tune_n, test_n = _split(sessions.normal, [cfg.train_share, cfg.tune_normal_share], rng)
-    tune_a, test_a = _split(sessions.abnormal, [cfg.tune_abnormal_share], rng)
+    order = {k: i for i, k in enumerate(sessions.lines)} if cfg.chronological else None
+    train_k, tune_n, test_n = _split(
+        sessions.normal, [cfg.train_share, cfg.tune_normal_share], rng, order
+    )
+    tune_a, test_a = _split(sessions.abnormal, [cfg.tune_abnormal_share], rng, order)
     log(
         f"[{sessions.name}] sessions: train={len(train_k)} tune={len(tune_n)}+{len(tune_a)} "
         f"test={len(test_n)}+{len(test_a)}"

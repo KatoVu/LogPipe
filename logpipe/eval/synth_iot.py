@@ -26,7 +26,7 @@ from __future__ import annotations
 import heapq
 import random
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -364,6 +364,34 @@ def generate(
     test = _run_phase(devices, "test", t2, test_hours, rng, anomaly_rate, rollout_at, rollout_share)
     return Fleet(history, validation, test, devices)
 
+
+
+def with_incident(
+    fleet: Fleet,
+    at: float = 0.25,
+    devices: int = 5,
+    minutes: float = 30,
+    stagger: float = 5,
+    seed: int = 11,
+) -> Fleet:
+    """The test phase plus one fault that hits several devices of a kind (a correlated incident,
+    not a rollout): from ``at`` of the way through, device ``i`` logs a new error every 20-60 s for
+    ``minutes``, starting ``i * stagger`` minutes after the first. Labelled ``incident_d<i>``."""
+    rng = random.Random(seed)
+    start = fleet.test[0].timestamp + (fleet.test[-1].timestamp - fleet.test[0].timestamp) * at
+    hit = [d for d in fleet.devices if isinstance(d, Thermostat)][:devices]
+    extra = []
+    for i, device in enumerate(hit):
+        now = start + timedelta(minutes=i * stagger)
+        end = now + timedelta(minutes=minutes)
+        while now < end:
+            now += timedelta(seconds=rng.uniform(20, 60))
+            now = now.replace(microsecond=now.microsecond // 1000 * 1000)
+            msg = f"I2C bus timeout addr=0x{rng.randint(16, 127):02X} retries={rng.randint(1, 5)}"
+            line = device.line(now, "ERROR", msg)
+            extra.append(SynthEvent(device.id, now, line, "test", f"incident_d{i + 1}", 1))
+    test = sorted(fleet.test + extra, key=lambda e: (e.timestamp, e.device_id))
+    return replace(fleet, test=test)
 
 class LiveFleet:
     """The test phase generated on demand, so a rollout or an anomaly can be triggered live.

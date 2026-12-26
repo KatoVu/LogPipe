@@ -12,7 +12,8 @@ Each test variant is an ablation of one design decision from the review:
 
 * ``full``: [UNK] token, novelty signal, fleet suppression, enrichment.
 * ``no_fleet_suppression``: rollout templates count as novel on every device.
-* ``mask_unknowns``: the original blueprint's [MASK] for unknown logs, no novelty.
+* ``original_unknowns``: LogBERT's own handling of unknown logs, no novelty.
+* ``mask_unknowns``: [MASK] for unknown logs (an early LogPipe design), no novelty.
 * ``no_enrichment``: unknown lines stay PENDING (no closing of the loop).
 """
 
@@ -45,7 +46,7 @@ from ..pipeline import Pipeline
 from ..progress import progress, write
 from ..registry import SchemaRegistry
 from ..storage.memory import MemoryStore
-from .synth_iot import SynthEvent, as_log_events, generate
+from .synth_iot import SynthEvent, as_log_events, generate, with_incident
 
 
 @dataclass
@@ -64,6 +65,8 @@ class IoTEvalConfig:
     attn_heads: int = 4
     candidate_grid: tuple[int, ...] = (1, 2, 3, 6)
     train: TrainConfig | None = None
+    # add a fault that hits several devices at once to the test phase (with_incident)
+    incident: bool = False
 
 
 @dataclass(frozen=True)
@@ -78,6 +81,7 @@ class Variant:
 VARIANTS = (
     Variant("full"),
     Variant("no_fleet_suppression", fleet_min_devices=0),
+    Variant("original_unknowns", unknown_mode="original", novelty=False),
     Variant("mask_unknowns", unknown_mode="mask", novelty=False),
     Variant("no_enrichment", enrichment=False),
 )
@@ -187,6 +191,8 @@ def run_iot_eval(
         cfg.anomaly_rate,
         seed=cfg.seed,
     )
+    if cfg.incident:
+        fleet = with_incident(fleet)
     if out_dir is not None:
         fleet.write(out_dir / "fleet")
     log(
