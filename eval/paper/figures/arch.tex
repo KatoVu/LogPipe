@@ -19,7 +19,6 @@
   \node[box,fill=green!7] (st) at (2*\dx,0) {Store:\\FINAL,\\PENDING};
   \node[box,fill=red!6] (det) at (3*\dx,0) {LogBERT +\\novelty, fleet\\suppression;\\volume model};
   % top row: explanation
-  \node[llm] (mcp) at (\dx,\dy) {Agent over\\MCP (read-\\only tools)};
   \node[box,fill=orange!9] (rca) at (2*\dx,\dy) {Deterministic\\RCA: anchor,\\score, bundle};
   \node[llm] (syn) at (3*\dx,\dy) {LLM synthesiser\\cited answer or\\``insufficient''};
   % bottom row: online learning and metrics
@@ -29,7 +28,7 @@
   \node[box,fill=red!6] (baro) at (3*\dx,-\dz) {BARO watcher:\\change points\\+ $q_{70}$ score};
 
   \draw[ar] (src) -- (fp);
-  \draw[ar] (fp) -- node[tag,above]{FINAL} node[tag,below]{$\sim$60\,\textmu s} (st);
+  \draw[ar] (fp) -- node[tag,above]{FINAL} (st);
   \draw[ar] (st) -- (det);
   \draw[ar] (fp) -- node[tag,left,pos=0.45]{PENDING} (q);
   \draw[ar] (q) -- (lr);
@@ -41,14 +40,12 @@
   \draw[ar] (baro) -- (det);
   \draw[ar] ($(baro.east)+(11mm,0)$) -- node[tag,above]{metrics} (baro.east);
   \draw[ar] (rca) -- (syn);
-  \draw[ar] (mcp) -- node[tag,above]{\texttt{ask}} (rca);
-  \draw[ar] (mcp.south east) -- node[tag,sloped,above,pos=0.55]{SQL, search} (st.north west);
 
   \begin{scope}[on background layer]
     \node[grp,fit=(fp)] (ghot) {};
     \node[grp,fit=(q)(lr)(llm),inner sep=8pt] (glearn) {};
     \node[grp,fit=(det)(baro)] (gdet) {};
-    \node[grp,fit=(mcp)(rca)(syn)] (gexp) {};
+    \node[grp,fit=(rca)(syn)] (gexp) {};
   \end{scope}
   \node[lbl,anchor=south west] at (ghot.north west) {hot path};
   \node[lbl,anchor=north west] at ([yshift=-1pt]glearn.south west) {online learning (background)};

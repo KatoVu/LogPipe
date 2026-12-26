@@ -154,7 +154,7 @@ Gemini alone does little better: on RE2-OB 10 of its 17 right answers are packet
 and on RE2-TT it gets AC@1 0.04 (Avg@5 0.18). RE2-TT's rules + Gemini run stopped at 10 of
 90 cases and is not reported; its error-count baseline gets AC@1 0.01, Avg@5 0.10. Scores of every prediction
 file (RCAEval's scorer) are in `eval/paper/rcaeval_scores/`. The prediction files and
-transcripts are attached to the `v1.0-paper` release.
+transcripts are attached to the `v1.1-paper` release.
 
 ## Findings
 
@@ -313,7 +313,7 @@ make eval-rcaeval DATASET=re3-ob VIA=mcp LIMIT=3 VARIANTS=mcp+ask      # a quick
 make eval-rcaeval DATASET=re3-ob FRESH=1                               # ignore the cache
 ```
 
-The Gemini rows were run through a signed-in web chat. To set that up, see
+The Gemini rows were run through Gemini's web chat, signed out: no account is needed. To set that up, see
 [Web chat as the LLM](../getting-started/web-chat.md). Any `LLM=llm:<provider>` works instead.
 
 The first run exports the dataset (downloads ~4 GB into `artifacts/eval/rcaeval/data`). Each

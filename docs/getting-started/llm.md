@@ -66,5 +66,6 @@ shows up on **Jobs** with its step log, and **Settings** shows which backend is 
 
 - `hf`: a fine-tuned DeepSeek-R1-8B mask model that runs locally. It needs a GPU (see
   `notebooks/`).
-- `llm:web:<site>`: your signed-in Gemini, Claude or ChatGPT tab, with no API key.
+- `llm:web:<site>`: a Gemini, Claude or ChatGPT tab, with no API key. Gemini works signed out;
+  Claude and ChatGPT need a sign-in.
   See [Web chat as the LLM](web-chat.md).
