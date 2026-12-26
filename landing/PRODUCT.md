@@ -18,7 +18,7 @@ Self-learning: unknown lines are kept as PENDING and turned into templates autom
 ## Capabilities and Constraints
 - Queue: in-memory or Kafka (started in Docker when needed).
 - Store: memory or ClickHouse.
-- LLM: offline rules by default (no network), a signed-in web chat (e.g. Gemini), or a hosted API.
+- LLM: offline rules by default (no network), a web chat (e.g. Gemini, no account needed), or a hosted API.
 - MCP endpoint at `/mcp` for Claude Code and other MCP clients.
 - Go agent (`logpipe-agent`) ships logs from hosts.
 

@@ -1,14 +1,15 @@
 # Web chat as the LLM
 
-Instead of an API key, logpipe can drive your own signed-in Gemini, Claude or ChatGPT tab in a
-real browser (Playwright, through `deepparse.ai_scraper`). It suits experiments and
+Instead of an API key, logpipe can drive a Gemini, Claude or ChatGPT tab in a real browser
+(Playwright, through `deepparse.ai_scraper`). Gemini needs no account; Claude and ChatGPT need
+you to sign in once. It suits experiments and
 benchmarks when you don't want to pay for an API. For anything you run unattended, use a
 [hosted API](llm.md): the chat site picks the model and the sampling, so runs aren't
 reproducible, and a site redesign can break it until its selectors are updated.
 
 | Site | `LLM_BACKEND` | Sign-in |
 |---|---|---|
-| Gemini | `llm:web:gemini` | optional, it answers signed out |
+| Gemini | `llm:web:gemini` | not needed, it answers signed out |
 | Claude | `llm:web:claude` | needed once |
 | ChatGPT | `llm:web:chatgpt` | needed once |
 
@@ -23,7 +24,7 @@ uv run python -m camoufox fetch          # once, and again after camoufox upgrad
 
 With Chromium, there's nothing to download.
 
-## 2. Sign in, check, ask
+## 2. Sign in (Claude, ChatGPT), check, ask
 
 The scraper is a Python module with three commands:
 
